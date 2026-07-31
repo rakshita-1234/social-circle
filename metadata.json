@@ -1,0 +1,6 @@
+{
+  "name": "Social Circle",
+  "description": "A modern, real-time social networking platform featuring visual storytelling, follow-based feeds, interactive media-rich posts, live messaging, and direct personal profiles.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

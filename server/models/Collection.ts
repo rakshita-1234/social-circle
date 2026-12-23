@@ -22,4 +22,4 @@ const CollectionSchema: Schema = new Schema(
   }
 );
 
-export default mongoose.model<ICollection>('Collection', CollectionSchema);
+export default (mongoose.models.Collection as mongoose.Model<ICollection>) || mongoose.model<ICollection>('Collection', CollectionSchema);

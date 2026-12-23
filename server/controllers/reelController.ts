@@ -1,6 +1,6 @@
 import { Response } from 'express';
-import { localDb, ReelDoc, SavedReelDoc, NotificationDoc } from '../db';
-import { AuthenticatedRequest } from '../middleware/authMiddleware';
+import { localDb, ReelDoc, SavedReelDoc, NotificationDoc } from '../db.js';
+import { AuthenticatedRequest } from '../middleware/authMiddleware.js';
 
 // Get Reels (Supports paging, dynamic filtering by creator or saved status)
 export const getReels = async (req: AuthenticatedRequest, res: Response) => {

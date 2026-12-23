@@ -1,6 +1,6 @@
 import { Router } from 'express';
-import { addComment, deleteComment, getPostComments } from '../controllers/commentController';
-import { requireAuth } from '../middleware/authMiddleware';
+import { addComment, deleteComment, getPostComments } from '../controllers/commentController.js';
+import { requireAuth } from '../middleware/authMiddleware.js';
 
 const router = Router();
 

@@ -1,7 +1,7 @@
 import { Response } from 'express';
-import { AuthenticatedRequest } from '../middleware/authMiddleware';
-import { localDb, isConnectedToMongo } from '../db';
-import Event from '../models/Event';
+import { AuthenticatedRequest } from '../middleware/authMiddleware.js';
+import { localDb, isConnectedToMongo } from '../db.js';
+import Event from '../models/Event.js';
 
 const generateId = () => Math.random().toString(36).substring(2, 15);
 

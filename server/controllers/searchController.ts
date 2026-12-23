@@ -1,6 +1,6 @@
 import { Response } from 'express';
-import { localDb } from '../db';
-import { AuthenticatedRequest } from '../middleware/authMiddleware';
+import { localDb } from '../db.js';
+import { AuthenticatedRequest } from '../middleware/authMiddleware.js';
 
 export const globalSearch = async (req: AuthenticatedRequest, res: Response) => {
   try {

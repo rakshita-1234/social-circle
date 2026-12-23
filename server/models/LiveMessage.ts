@@ -26,4 +26,4 @@ const LiveMessageSchema: Schema = new Schema(
   }
 );
 
-export default mongoose.model<ILiveMessage>('LiveMessage', LiveMessageSchema);
+export default (mongoose.models.LiveMessage as mongoose.Model<ILiveMessage>) || mongoose.model<ILiveMessage>('LiveMessage', LiveMessageSchema);

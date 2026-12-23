@@ -2,9 +2,9 @@ import { Response } from 'express';
 import bcrypt from 'bcryptjs';
 import jwt from 'jsonwebtoken';
 import crypto from 'crypto';
-import { localDb, UserDoc } from '../db';
-import { AuthenticatedRequest, JWT_SECRET } from '../middleware/authMiddleware';
-import { sendResetPasswordEmail } from '../utils/emailService';
+import { localDb, UserDoc } from '../db.js';
+import { AuthenticatedRequest, JWT_SECRET } from '../middleware/authMiddleware.js';
+import { sendResetPasswordEmail } from '../utils/emailService.js';
 
 // Generates dynamic modern UI avatars
 const getInitialAvatar = (name: string) => {

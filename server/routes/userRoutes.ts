@@ -11,8 +11,8 @@ import {
   updateNotifications,
   updateTheme,
   deleteAccount
-} from '../controllers/userController';
-import { requireAuth } from '../middleware/authMiddleware';
+} from '../controllers/userController.js';
+import { requireAuth } from '../middleware/authMiddleware.js';
 
 const router = Router();
 

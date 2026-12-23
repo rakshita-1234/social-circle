@@ -44,4 +44,4 @@ const LiveStreamSchema: Schema = new Schema(
   }
 );
 
-export default mongoose.model<ILiveStream>('LiveStream', LiveStreamSchema);
+export default (mongoose.models.LiveStream as mongoose.Model<ILiveStream>) || mongoose.model<ILiveStream>('LiveStream', LiveStreamSchema);

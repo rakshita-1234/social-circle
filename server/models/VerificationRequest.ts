@@ -28,4 +28,4 @@ const VerificationRequestSchema: Schema = new Schema(
   }
 );
 
-export default mongoose.model<IVerificationRequest>('VerificationRequest', VerificationRequestSchema);
+export default (mongoose.models.VerificationRequest as mongoose.Model<IVerificationRequest>) || mongoose.model<IVerificationRequest>('VerificationRequest', VerificationRequestSchema);

@@ -21,4 +21,4 @@ const SavedReelSchema: Schema = new Schema(
 // Unique pairing index
 SavedReelSchema.index({ userId: 1, reelId: 1 }, { unique: true });
 
-export default mongoose.model<ISavedReel>('SavedReel', SavedReelSchema);
+export default (mongoose.models.SavedReel as mongoose.Model<ISavedReel>) || mongoose.model<ISavedReel>('SavedReel', SavedReelSchema);

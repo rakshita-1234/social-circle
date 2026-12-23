@@ -11,8 +11,8 @@ import {
   getPostById,
   toggleSavePost,
   getSavedPosts
-} from '../controllers/postController';
-import { requireAuth } from '../middleware/authMiddleware';
+} from '../controllers/postController.js';
+import { requireAuth } from '../middleware/authMiddleware.js';
 
 const router = Router();
 

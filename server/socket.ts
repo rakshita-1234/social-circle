@@ -1,15 +1,18 @@
 import { Server as SocketIOServer } from 'socket.io';
 import { Server as HTTPServer } from 'http';
-import { localDb } from './db';
+import { localDb } from './db.js';
+import { getAllowedOrigins } from './app.js';
 
 // Memory store of active socket connections: userId -> socketId
 export const activeConnections = new Map<string, string>();
 
 export function setupSocketIO(server: HTTPServer) {
+  const allowedOrigins = getAllowedOrigins();
   const io = new SocketIOServer(server, {
     cors: {
-      origin: '*',
-      methods: ['GET', 'POST', 'PATCH', 'DELETE', 'OPTIONS']
+      origin: allowedOrigins ?? '*',
+      methods: ['GET', 'POST', 'PATCH', 'DELETE', 'OPTIONS'],
+      ...(allowedOrigins ? { credentials: true } : {}),
     }
   });
 

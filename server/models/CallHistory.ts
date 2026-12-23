@@ -24,4 +24,4 @@ const CallHistorySchema: Schema = new Schema(
   }
 );
 
-export default mongoose.model<ICallHistory>('CallHistory', CallHistorySchema);
+export default (mongoose.models.CallHistory as mongoose.Model<ICallHistory>) || mongoose.model<ICallHistory>('CallHistory', CallHistorySchema);

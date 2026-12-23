@@ -32,4 +32,4 @@ const BusinessProfileSchema: Schema = new Schema(
   }
 );
 
-export default mongoose.model<IBusinessProfile>('BusinessProfile', BusinessProfileSchema);
+export default (mongoose.models.BusinessProfile as mongoose.Model<IBusinessProfile>) || mongoose.model<IBusinessProfile>('BusinessProfile', BusinessProfileSchema);

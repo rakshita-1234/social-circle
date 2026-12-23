@@ -8,8 +8,8 @@ import {
   commentReel, 
   toggleSaveReel,
   viewReel
-} from '../controllers/reelController';
-import { requireAuth } from '../middleware/authMiddleware';
+} from '../controllers/reelController.js';
+import { requireAuth } from '../middleware/authMiddleware.js';
 
 const router = Router();
 

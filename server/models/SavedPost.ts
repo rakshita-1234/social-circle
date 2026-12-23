@@ -1,6 +1,7 @@
 import mongoose, { Schema, Document } from 'mongoose';
 
 export interface ISavedPost extends Document {
+  id: string;
   userId: string;
   postId: string;
   createdAt: Date;
@@ -8,6 +9,7 @@ export interface ISavedPost extends Document {
 
 const SavedPostSchema: Schema = new Schema(
   {
+    id: { type: String, required: true, unique: true, index: true },
     userId: { type: String, required: true, index: true },
     postId: { type: String, required: true, index: true },
   },
@@ -19,4 +21,4 @@ const SavedPostSchema: Schema = new Schema(
 // Compound index to ensure uniqueness per user-post pairing
 SavedPostSchema.index({ userId: 1, postId: 1 }, { unique: true });
 
-export default mongoose.model<ISavedPost>('SavedPost', SavedPostSchema);
+export default (mongoose.models.SavedPost as mongoose.Model<ISavedPost>) || mongoose.model<ISavedPost>('SavedPost', SavedPostSchema);

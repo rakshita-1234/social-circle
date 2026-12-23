@@ -29,4 +29,4 @@ const RoomParticipantSchema: Schema = new Schema(
   }
 );
 
-export default mongoose.model<IRoomParticipant>('RoomParticipant', RoomParticipantSchema);
+export default (mongoose.models.RoomParticipant as mongoose.Model<IRoomParticipant>) || mongoose.model<IRoomParticipant>('RoomParticipant', RoomParticipantSchema);

@@ -1,7 +1,7 @@
 import { Response } from 'express';
-import { localDb, PostDoc, NotificationDoc, isConnectedToMongo } from '../db';
-import { AuthenticatedRequest } from '../middleware/authMiddleware';
-import Hashtag from '../models/Hashtag';
+import { localDb, PostDoc, NotificationDoc, isConnectedToMongo } from '../db.js';
+import { AuthenticatedRequest } from '../middleware/authMiddleware.js';
+import Hashtag from '../models/Hashtag.js';
 
 export const createPost = async (req: AuthenticatedRequest, res: Response) => {
   try {

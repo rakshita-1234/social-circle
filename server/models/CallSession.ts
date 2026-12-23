@@ -26,4 +26,4 @@ const CallSessionSchema: Schema = new Schema(
   }
 );
 
-export default mongoose.model<ICallSession>('CallSession', CallSessionSchema);
+export default (mongoose.models.CallSession as mongoose.Model<ICallSession>) || mongoose.model<ICallSession>('CallSession', CallSessionSchema);

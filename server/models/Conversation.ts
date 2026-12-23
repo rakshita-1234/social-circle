@@ -19,4 +19,4 @@ const ConversationSchema: Schema = new Schema(
   }
 );
 
-export default mongoose.model<IConversation>('Conversation', ConversationSchema);
+export default (mongoose.models.Conversation as mongoose.Model<IConversation>) || mongoose.model<IConversation>('Conversation', ConversationSchema);

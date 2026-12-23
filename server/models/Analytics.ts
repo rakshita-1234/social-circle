@@ -48,4 +48,4 @@ const AnalyticsSchema: Schema = new Schema(
   }
 );
 
-export default mongoose.model<IAnalytics>('Analytics', AnalyticsSchema);
+export default (mongoose.models.Analytics as mongoose.Model<IAnalytics>) || mongoose.model<IAnalytics>('Analytics', AnalyticsSchema);

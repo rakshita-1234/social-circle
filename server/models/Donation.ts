@@ -26,4 +26,4 @@ const DonationSchema: Schema = new Schema(
   }
 );
 
-export default mongoose.model<IDonation>('Donation', DonationSchema);
+export default (mongoose.models.Donation as mongoose.Model<IDonation>) || mongoose.model<IDonation>('Donation', DonationSchema);

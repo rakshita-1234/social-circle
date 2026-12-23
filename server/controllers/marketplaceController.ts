@@ -1,7 +1,7 @@
 import { Response } from 'express';
-import { AuthenticatedRequest } from '../middleware/authMiddleware';
-import { localDb, isConnectedToMongo } from '../db';
-import MarketplaceProduct from '../models/MarketplaceProduct';
+import { AuthenticatedRequest } from '../middleware/authMiddleware.js';
+import { localDb, isConnectedToMongo } from '../db.js';
+import MarketplaceProduct from '../models/MarketplaceProduct.js';
 
 const generateId = () => Math.random().toString(36).substring(2, 15);
 

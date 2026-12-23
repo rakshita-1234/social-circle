@@ -1,38 +1,41 @@
 import fs from 'fs';
 import path from 'path';
 import mongoose from 'mongoose';
-import User from './models/User';
-import Post from './models/Post';
-import Comment from './models/Comment';
-import SavedPost from './models/SavedPost';
-import Story from './models/Story';
-import Message from './models/Message';
-import Notification from './models/Notification';
-import Hashtag from './models/Hashtag';
-import Conversation from './models/Conversation';
-import Reel from './models/Reel';
-import SavedReel from './models/SavedReel';
-import CallHistory from './models/CallHistory';
-import CallSession from './models/CallSession';
-import Group from './models/Group';
-import Event from './models/Event';
-import MarketplaceProduct from './models/MarketplaceProduct';
-import LiveStream from './models/LiveStream';
-import LiveMessage from './models/LiveMessage';
-import AudioRoom from './models/AudioRoom';
-import RoomParticipant from './models/RoomParticipant';
-import CreatorProfile from './models/CreatorProfile';
-import Subscription from './models/Subscription';
-import Donation from './models/Donation';
-import BusinessProfile from './models/BusinessProfile';
-import Campaign from './models/Campaign';
-import Advertisement from './models/Advertisement';
-import Collection from './models/Collection';
-import Analytics from './models/Analytics';
-import VerificationRequest from './models/VerificationRequest';
+import User from './models/User.js';
+import Post from './models/Post.js';
+import Comment from './models/Comment.js';
+import SavedPost from './models/SavedPost.js';
+import Story from './models/Story.js';
+import Message from './models/Message.js';
+import Notification from './models/Notification.js';
+import Hashtag from './models/Hashtag.js';
+import Conversation from './models/Conversation.js';
+import Reel from './models/Reel.js';
+import SavedReel from './models/SavedReel.js';
+import CallHistory from './models/CallHistory.js';
+import CallSession from './models/CallSession.js';
+import Group from './models/Group.js';
+import Event from './models/Event.js';
+import MarketplaceProduct from './models/MarketplaceProduct.js';
+import LiveStream from './models/LiveStream.js';
+import LiveMessage from './models/LiveMessage.js';
+import AudioRoom from './models/AudioRoom.js';
+import RoomParticipant from './models/RoomParticipant.js';
+import CreatorProfile from './models/CreatorProfile.js';
+import Subscription from './models/Subscription.js';
+import Donation from './models/Donation.js';
+import BusinessProfile from './models/BusinessProfile.js';
+import Campaign from './models/Campaign.js';
+import Advertisement from './models/Advertisement.js';
+import Collection from './models/Collection.js';
+import Analytics from './models/Analytics.js';
+import VerificationRequest from './models/VerificationRequest.js';
 
 // Dynamic database router that handles MongoDB Atlas connection with graceful local JSON-file fallback.
-const DB_FILE = path.join(process.cwd(), 'db.json');
+// On Vercel serverless functions, the project directory is read-only, so use /tmp for ephemeral fallback storage.
+const DB_FILE = process.env.VERCEL
+  ? path.join('/tmp', 'db.json')
+  : path.join(process.cwd(), 'db.json');
 
 // Interface definition for our database entities
 export interface UserDoc {
@@ -228,6 +231,10 @@ class LocalDB {
   analyticsList: any[] = [];
   verificationRequests: any[] = [];
 
+  private pendingSync: Promise<void> = Promise.resolve();
+  private isSyncing = false;
+  private syncQueued = false;
+
   constructor() {
     this.load();
   }
@@ -277,10 +284,30 @@ class LocalDB {
   save() {
     this.saveLocalOnly();
     if (isConnectedToMongo) {
-      this.syncToMongo().catch(err => {
-        console.error("Failed to sync localDb changes to MongoDB:", err);
-      });
+      if (this.isSyncing) {
+        this.syncQueued = true;
+        return;
+      }
+      this.pendingSync = this.runSyncLoop();
     }
+  }
+
+  private async runSyncLoop() {
+    this.isSyncing = true;
+    try {
+      do {
+        this.syncQueued = false;
+        await this.syncToMongo();
+      } while (this.syncQueued);
+    } catch (err) {
+      console.error("Failed to sync localDb changes to MongoDB:", err);
+    } finally {
+      this.isSyncing = false;
+    }
+  }
+
+  async flushPendingSync(): Promise<void> {
+    await this.pendingSync;
   }
 
   private saveLocalOnly() {
@@ -478,25 +505,62 @@ class LocalDB {
 
 export const localDb = new LocalDB();
 
-// Global connection state
+// Global connection state (cached across warm serverless invocations)
 export let isConnectedToMongo = false;
+
+interface MongooseCache {
+  connPromise: Promise<typeof mongoose> | null;
+  hydrated: boolean;
+  noUriLogged: boolean;
+}
+
+const globalWithMongoose = globalThis as typeof globalThis & {
+  __socialCircleMongooseCache?: MongooseCache;
+};
+
+const mongoCache: MongooseCache =
+  globalWithMongoose.__socialCircleMongooseCache ?? {
+    connPromise: null,
+    hydrated: false,
+    noUriLogged: false,
+  };
+
+globalWithMongoose.__socialCircleMongooseCache = mongoCache;
 
 export async function connectDB() {
   const mongoUri = process.env.MONGODB_URI;
   if (!mongoUri) {
-    console.log("No MONGODB_URI found. Utilizing resilient local file-based database storage.");
+    if (!mongoCache.noUriLogged) {
+      mongoCache.noUriLogged = true;
+      console.log("No MONGODB_URI found. Utilizing resilient local file-based database storage.");
+    }
+    return;
+  }
+
+  // Reuse an already-open connection
+  if (mongoose.connection.readyState === 1 && mongoCache.hydrated) {
+    isConnectedToMongo = true;
     return;
   }
 
   try {
-    mongoose.set('strictQuery', true);
-    await mongoose.connect(mongoUri);
+    if (!mongoCache.connPromise) {
+      mongoose.set('strictQuery', true);
+      mongoCache.connPromise = mongoose.connect(mongoUri, {
+        serverSelectionTimeoutMS: 5000,
+      });
+    }
+    await mongoCache.connPromise;
     isConnectedToMongo = true;
-    console.log("Successfully connected to MongoDB Atlas!");
-    
-    // Load data from MongoDB to localDb
-    await localDb.loadFromMongo();
+
+    if (!mongoCache.hydrated) {
+      console.log("Successfully connected to MongoDB Atlas!");
+      await localDb.loadFromMongo();
+      mongoCache.hydrated = true;
+    }
   } catch (err) {
+    mongoCache.connPromise = null;
+    isConnectedToMongo = false;
     console.error("MongoDB Atlas connection failed. Falling back to local file-based database storage.", err);
   }
 }

@@ -28,4 +28,4 @@ const NotificationSchema: Schema = new Schema(
   }
 );
 
-export default mongoose.model<INotification>('Notification', NotificationSchema);
+export default (mongoose.models.Notification as mongoose.Model<INotification>) || mongoose.model<INotification>('Notification', NotificationSchema);

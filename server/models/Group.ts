@@ -55,6 +55,7 @@ export interface IGroup extends Document {
 
 const GroupSchema: Schema = new Schema(
   {
+    id: { type: String, required: true, unique: true, index: true },
     name: { type: String, required: true },
     description: { type: String, default: '' },
     coverUrl: { type: String, default: '' },
@@ -123,4 +124,4 @@ const GroupSchema: Schema = new Schema(
   }
 );
 
-export default mongoose.model<IGroup>('Group', GroupSchema);
+export default (mongoose.models.Group as mongoose.Model<IGroup>) || mongoose.model<IGroup>('Group', GroupSchema);

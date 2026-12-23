@@ -78,4 +78,4 @@ const AudioRoomSchema: Schema = new Schema(
   }
 );
 
-export default mongoose.model<IAudioRoom>('AudioRoom', AudioRoomSchema);
+export default (mongoose.models.AudioRoom as mongoose.Model<IAudioRoom>) || mongoose.model<IAudioRoom>('AudioRoom', AudioRoomSchema);

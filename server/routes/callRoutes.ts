@@ -9,8 +9,8 @@ import {
   getCallSessions,
   joinCallSession,
   leaveCallSession
-} from '../controllers/callController';
-import { requireAuth } from '../middleware/authMiddleware';
+} from '../controllers/callController.js';
+import { requireAuth } from '../middleware/authMiddleware.js';
 
 const router = Router();
 

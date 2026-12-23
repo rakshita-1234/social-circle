@@ -24,4 +24,4 @@ const MessageSchema: Schema = new Schema(
   }
 );
 
-export default mongoose.model<IMessage>('Message', MessageSchema);
+export default (mongoose.models.Message as mongoose.Model<IMessage>) || mongoose.model<IMessage>('Message', MessageSchema);

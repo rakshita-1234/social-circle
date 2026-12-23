@@ -1,12 +1,12 @@
 import express from 'express';
-import { requireAuth } from '../middleware/authMiddleware';
+import { requireAuth } from '../middleware/authMiddleware.js';
 import {
   createListing,
   getListings,
   getListingById,
   toggleSaveListing,
   contactSeller
-} from '../controllers/marketplaceController';
+} from '../controllers/marketplaceController.js';
 
 const router = express.Router();
 

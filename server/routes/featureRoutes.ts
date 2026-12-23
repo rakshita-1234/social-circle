@@ -1,5 +1,5 @@
 import { Router } from 'express';
-import { requireAuth } from '../middleware/authMiddleware';
+import { requireAuth } from '../middleware/authMiddleware.js';
 import {
   getBusinessProfile,
   updateBusinessProfile,
@@ -20,7 +20,7 @@ import {
   getProfessionalAnalytics,
   updatePrivacySettings,
   getRecommendations
-} from '../controllers/featureController';
+} from '../controllers/featureController.js';
 
 const router = Router();
 

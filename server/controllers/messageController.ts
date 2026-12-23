@@ -1,8 +1,8 @@
 import { Response } from 'express';
-import { localDb, MessageDoc, ConversationDoc, isConnectedToMongo } from '../db';
-import { AuthenticatedRequest } from '../middleware/authMiddleware';
-import Message from '../models/Message';
-import Conversation from '../models/Conversation';
+import { localDb, MessageDoc, ConversationDoc, isConnectedToMongo } from '../db.js';
+import { AuthenticatedRequest } from '../middleware/authMiddleware.js';
+import Message from '../models/Message.js';
+import Conversation from '../models/Conversation.js';
 
 // Fetch all messages in a conversation, supports search & pagination for infinite scroll
 export const getDirectMessages = async (req: AuthenticatedRequest, res: Response) => {

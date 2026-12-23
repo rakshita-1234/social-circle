@@ -1,7 +1,7 @@
 import { Response } from 'express';
 import bcrypt from 'bcryptjs';
-import { localDb, UserDoc, NotificationDoc } from '../db';
-import { AuthenticatedRequest } from '../middleware/authMiddleware';
+import { localDb, UserDoc, NotificationDoc } from '../db.js';
+import { AuthenticatedRequest } from '../middleware/authMiddleware.js';
 
 export const getUserProfile = async (req: AuthenticatedRequest, res: Response) => {
   try {

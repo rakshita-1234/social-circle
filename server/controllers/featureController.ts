@@ -1,6 +1,6 @@
 import { Response } from 'express';
-import { localDb, UserDoc } from '../db';
-import { AuthenticatedRequest } from '../middleware/authMiddleware';
+import { localDb, UserDoc } from '../db.js';
+import { AuthenticatedRequest } from '../middleware/authMiddleware.js';
 
 // ==========================================
 // BUSINESS ACCOUNTS & SWITCHING

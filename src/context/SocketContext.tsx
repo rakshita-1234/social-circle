@@ -32,100 +32,138 @@ export const SocketProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   const processedMessageIds = useRef<Set<string>>(new Set());
 
   useEffect(() => {
+    let activeSocket: Socket | null = null;
+    let cancelled = false;
+
     // Only connect if user is logged in
     if (!user) {
-      if (socket) {
-        socket.disconnect();
-        setSocket(null);
-      }
+      setSocket((prev) => {
+        if (prev) prev.disconnect();
+        return null;
+      });
       setOnlineUsers([]);
       setTypingUsers({});
       return;
     }
 
-    // Connect to same host
-    const newSocket = io(window.location.origin, {
-      transports: ['websocket', 'polling']
-    });
+    const connectSocket = (socketUrl: string) => {
+      if (cancelled) return;
 
-    newSocket.on('connect', () => {
-      // Join user room & register
-      newSocket.emit('register', user.id);
-      newSocket.emit('join_room', user.id);
-      newSocket.emit('get_online_users');
-    });
-
-    // Receive online list
-    newSocket.on('online_users_list', (users: string[]) => {
-      setOnlineUsers(users.filter(id => id !== user.id));
-    });
-
-    // Track online state changes
-    newSocket.on('user_online', (onlineUserId: string) => {
-      if (onlineUserId !== user.id) {
-        setOnlineUsers(prev => prev.includes(onlineUserId) ? prev : [...prev, onlineUserId]);
-      }
-    });
-
-    newSocket.on('user_offline', (offlineUserId: string) => {
-      setOnlineUsers(prev => prev.filter(id => id !== offlineUserId));
-      setTypingUsers(prev => {
-        const copy = { ...prev };
-        delete copy[offlineUserId];
-        return copy;
+      const newSocket = io(socketUrl, {
+        transports: ['websocket', 'polling'],
       });
-    });
+      activeSocket = newSocket;
 
-    // Receive real-time typing indicators
-    newSocket.on('typing_start', (data: { senderId: string }) => {
-      setTypingUsers(prev => ({ ...prev, [data.senderId]: true }));
-    });
+      newSocket.on('connect', () => {
+        // Join user room & register
+        newSocket.emit('register', user.id);
+        newSocket.emit('join_room', user.id);
+        newSocket.emit('get_online_users');
+      });
 
-    newSocket.on('typing_stop', (data: { senderId: string }) => {
-      setTypingUsers(prev => ({ ...prev, [data.senderId]: false }));
-    });
+      // Receive online list
+      newSocket.on('online_users_list', (users: string[]) => {
+        setOnlineUsers(users.filter((id) => id !== user.id));
+      });
 
-    newSocket.on('typing_receive', (data: { senderId: string }) => {
-      setTypingUsers(prev => ({ ...prev, [data.senderId]: true }));
-    });
+      // Track online state changes
+      newSocket.on('user_online', (onlineUserId: string) => {
+        if (onlineUserId !== user.id) {
+          setOnlineUsers((prev) => (prev.includes(onlineUserId) ? prev : [...prev, onlineUserId]));
+        }
+      });
 
-    newSocket.on('typing_receive_stop', (data: { senderId: string }) => {
-      setTypingUsers(prev => ({ ...prev, [data.senderId]: false }));
-    });
+      newSocket.on('user_offline', (offlineUserId: string) => {
+        setOnlineUsers((prev) => prev.filter((id) => id !== offlineUserId));
+        setTypingUsers((prev) => {
+          const copy = { ...prev };
+          delete copy[offlineUserId];
+          return copy;
+        });
+      });
 
-    // Handle incoming messages idempotently
-    const handleIncomingMessage = (msg: Message) => {
-      if (processedMessageIds.current.has(msg.id)) {
-        return; // Already processed
-      }
-      processedMessageIds.current.add(msg.id);
-      
-      // Notify active listeners
-      messageListenersRef.current.forEach(listener => listener(msg));
+      // Receive real-time typing indicators
+      newSocket.on('typing_start', (data: { senderId: string }) => {
+        setTypingUsers((prev) => ({ ...prev, [data.senderId]: true }));
+      });
+
+      newSocket.on('typing_stop', (data: { senderId: string }) => {
+        setTypingUsers((prev) => ({ ...prev, [data.senderId]: false }));
+      });
+
+      newSocket.on('typing_receive', (data: { senderId: string }) => {
+        setTypingUsers((prev) => ({ ...prev, [data.senderId]: true }));
+      });
+
+      newSocket.on('typing_receive_stop', (data: { senderId: string }) => {
+        setTypingUsers((prev) => ({ ...prev, [data.senderId]: false }));
+      });
+
+      // Handle incoming messages idempotently
+      const handleIncomingMessage = (msg: Message) => {
+        if (processedMessageIds.current.has(msg.id)) {
+          return; // Already processed
+        }
+        processedMessageIds.current.add(msg.id);
+
+        // Notify active listeners
+        messageListenersRef.current.forEach((listener) => listener(msg));
+      };
+
+      // Receive direct messages
+      newSocket.on('msg_receive', handleIncomingMessage);
+      newSocket.on('receive_message', handleIncomingMessage);
+
+      // Receive message seen/read receipts
+      newSocket.on('msg_seen_confirm', (data: { receiverId: string }) => {
+        seenListenersRef.current.forEach((listener) => listener(data));
+      });
+
+      newSocket.on('read_receipt', (data: { receiverId: string }) => {
+        seenListenersRef.current.forEach((listener) => listener(data));
+      });
+
+      // Message delivered indicator
+      newSocket.on('message_delivered', (data: { messageId: string; receiverId: string }) => {
+        deliveryListenersRef.current.forEach((listener) => listener(data));
+      });
+
+      setSocket(newSocket);
     };
 
-    // Receive direct messages
-    newSocket.on('msg_receive', handleIncomingMessage);
-    newSocket.on('receive_message', handleIncomingMessage);
+    const configuredSocketUrl = import.meta.env.VITE_SOCKET_URL?.trim();
+    const socketDisabled = import.meta.env.VITE_DISABLE_SOCKET === 'true';
 
-    // Receive message seen/read receipts
-    newSocket.on('msg_seen_confirm', (data: { receiverId: string }) => {
-      seenListenersRef.current.forEach(listener => listener(data));
-    });
+    if (socketDisabled) {
+      setSocket(null);
+      return;
+    }
 
-    newSocket.on('read_receipt', (data: { receiverId: string }) => {
-      seenListenersRef.current.forEach(listener => listener(data));
-    });
-
-    // Message delivered indicator
-    newSocket.on('message_delivered', (data: { messageId: string; receiverId: string }) => {
-      deliveryListenersRef.current.forEach(listener => listener(data));
-    });
-
-    setSocket(newSocket);
+    if (configuredSocketUrl) {
+      connectSocket(configuredSocketUrl.replace(/\/+$/, ''));
+    } else {
+      // Check whether the current backend supports persistent Socket.IO (Vercel serverless does not)
+      const apiBase = import.meta.env.VITE_API_URL?.trim().replace(/\/+$/, '') || '';
+      fetch(`${apiBase}/api/health`)
+        .then((res) => (res.ok ? res.json() : null))
+        .then((data) => {
+          if (data && data.realtime === false) {
+            setSocket(null);
+            return;
+          }
+          connectSocket(window.location.origin);
+        })
+        .catch(() => {
+          // Fallback to same-origin socket connection if health check is unreachable
+          connectSocket(window.location.origin);
+        });
+    }
 
     return () => {
-      newSocket.disconnect();
+      cancelled = true;
+      if (activeSocket) {
+        activeSocket.disconnect();
+      }
     };
   }, [user?.id]);
 

@@ -1,6 +1,6 @@
 import { Router } from 'express';
-import { createStory, getActiveStories, markStoryAsSeen, deleteStory } from '../controllers/storyController';
-import { requireAuth } from '../middleware/authMiddleware';
+import { createStory, getActiveStories, markStoryAsSeen, deleteStory } from '../controllers/storyController.js';
+import { requireAuth } from '../middleware/authMiddleware.js';
 
 const router = Router();
 

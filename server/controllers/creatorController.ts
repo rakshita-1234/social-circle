@@ -1,14 +1,14 @@
 import { Response } from 'express';
-import { AuthenticatedRequest } from '../middleware/authMiddleware';
-import { localDb, isConnectedToMongo } from '../db';
+import { AuthenticatedRequest } from '../middleware/authMiddleware.js';
+import { localDb, isConnectedToMongo } from '../db.js';
 
-import LiveStream from '../models/LiveStream';
-import LiveMessage from '../models/LiveMessage';
-import AudioRoom from '../models/AudioRoom';
-import RoomParticipant from '../models/RoomParticipant';
-import CreatorProfile from '../models/CreatorProfile';
-import Subscription from '../models/Subscription';
-import Donation from '../models/Donation';
+import LiveStream from '../models/LiveStream.js';
+import LiveMessage from '../models/LiveMessage.js';
+import AudioRoom from '../models/AudioRoom.js';
+import RoomParticipant from '../models/RoomParticipant.js';
+import CreatorProfile from '../models/CreatorProfile.js';
+import Subscription from '../models/Subscription.js';
+import Donation from '../models/Donation.js';
 
 const generateId = () => Math.random().toString(36).substring(2, 15);
 

@@ -6,8 +6,8 @@ import {
   getActiveChats,
   editMessage,
   deleteMessage
-} from '../controllers/messageController';
-import { requireAuth } from '../middleware/authMiddleware';
+} from '../controllers/messageController.js';
+import { requireAuth } from '../middleware/authMiddleware.js';
 
 const router = Router();
 

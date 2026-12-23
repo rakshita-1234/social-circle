@@ -1,5 +1,5 @@
 import express from 'express';
-import { requireAuth } from '../middleware/authMiddleware';
+import { requireAuth } from '../middleware/authMiddleware.js';
 import {
   createGroup,
   getGroups,
@@ -14,7 +14,7 @@ import {
   createGroupPost,
   likeGroupPost,
   commentGroupPost
-} from '../controllers/groupController';
+} from '../controllers/groupController.js';
 
 const router = express.Router();
 

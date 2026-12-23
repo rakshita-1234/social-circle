@@ -1,5 +1,5 @@
 import { Router } from 'express';
-import { requireAuth } from '../middleware/authMiddleware';
+import { requireAuth } from '../middleware/authMiddleware.js';
 import {
   createLiveStream,
   getLiveStreams,
@@ -36,7 +36,7 @@ import {
   deleteMedia,
   replaceMedia,
   optimizeMedia
-} from '../controllers/creatorController';
+} from '../controllers/creatorController.js';
 
 const router = Router();
 

@@ -1,5 +1,5 @@
 import express from 'express';
-import { requireAuth } from '../middleware/authMiddleware';
+import { requireAuth } from '../middleware/authMiddleware.js';
 import {
   createEvent,
   getEvents,
@@ -8,7 +8,7 @@ import {
   inviteToEvent,
   uploadToGallery,
   sendEventChatMessage
-} from '../controllers/eventController';
+} from '../controllers/eventController.js';
 
 const router = express.Router();
 

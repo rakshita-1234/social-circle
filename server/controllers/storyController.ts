@@ -1,7 +1,7 @@
 import { Response } from 'express';
-import { localDb, StoryDoc, isConnectedToMongo } from '../db';
-import { AuthenticatedRequest } from '../middleware/authMiddleware';
-import Story from '../models/Story';
+import { localDb, StoryDoc, isConnectedToMongo } from '../db.js';
+import { AuthenticatedRequest } from '../middleware/authMiddleware.js';
+import Story from '../models/Story.js';
 
 export const createStory = async (req: AuthenticatedRequest, res: Response) => {
   try {

@@ -34,4 +34,4 @@ const CampaignSchema: Schema = new Schema(
   }
 );
 
-export default mongoose.model<ICampaign>('Campaign', CampaignSchema);
+export default (mongoose.models.Campaign as mongoose.Model<ICampaign>) || mongoose.model<ICampaign>('Campaign', CampaignSchema);

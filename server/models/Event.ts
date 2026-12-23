@@ -33,6 +33,7 @@ export interface IEvent extends Document {
 
 const EventSchema: Schema = new Schema(
   {
+    id: { type: String, required: true, unique: true, index: true },
     title: { type: String, required: true },
     description: { type: String, default: '' },
     bannerUrl: { type: String, default: '' },
@@ -68,4 +69,4 @@ const EventSchema: Schema = new Schema(
   }
 );
 
-export default mongoose.model<IEvent>('Event', EventSchema);
+export default (mongoose.models.Event as mongoose.Model<IEvent>) || mongoose.model<IEvent>('Event', EventSchema);

@@ -52,4 +52,4 @@ const ReelSchema: Schema = new Schema(
   }
 );
 
-export default mongoose.model<IReel>('Reel', ReelSchema);
+export default (mongoose.models.Reel as mongoose.Model<IReel>) || mongoose.model<IReel>('Reel', ReelSchema);

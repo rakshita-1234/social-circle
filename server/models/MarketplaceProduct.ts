@@ -17,6 +17,7 @@ export interface IMarketplaceProduct extends Document {
 
 const MarketplaceProductSchema: Schema = new Schema(
   {
+    id: { type: String, required: true, unique: true, index: true },
     title: { type: String, required: true },
     description: { type: String, default: '' },
     price: { type: Number, required: true },
@@ -33,4 +34,4 @@ const MarketplaceProductSchema: Schema = new Schema(
   }
 );
 
-export default mongoose.model<IMarketplaceProduct>('MarketplaceProduct', MarketplaceProductSchema);
+export default (mongoose.models.MarketplaceProduct as mongoose.Model<IMarketplaceProduct>) || mongoose.model<IMarketplaceProduct>('MarketplaceProduct', MarketplaceProductSchema);

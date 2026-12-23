@@ -1,7 +1,7 @@
 import { Response } from 'express';
-import { localDb, isConnectedToMongo, CallHistoryDoc } from '../db';
-import { AuthenticatedRequest } from '../middleware/authMiddleware';
-import CallHistory from '../models/CallHistory';
+import { localDb, isConnectedToMongo, CallHistoryDoc } from '../db.js';
+import { AuthenticatedRequest } from '../middleware/authMiddleware.js';
+import CallHistory from '../models/CallHistory.js';
 
 // Get Call History
 export const getCallHistory = async (req: AuthenticatedRequest, res: Response) => {
@@ -222,7 +222,7 @@ export const getCallDetails = async (req: AuthenticatedRequest, res: Response) =
 };
 
 // Create Call Session
-import CallSession from '../models/CallSession';
+import CallSession from '../models/CallSession.js';
 
 export const createCallSession = async (req: AuthenticatedRequest, res: Response) => {
   try {

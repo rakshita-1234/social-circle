@@ -26,4 +26,4 @@ const StorySchema: Schema = new Schema(
   }
 );
 
-export default mongoose.model<IStory>('Story', StorySchema);
+export default (mongoose.models.Story as mongoose.Model<IStory>) || mongoose.model<IStory>('Story', StorySchema);

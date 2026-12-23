@@ -1,6 +1,6 @@
 import { Response } from 'express';
-import { localDb, CommentDoc, NotificationDoc } from '../db';
-import { AuthenticatedRequest } from '../middleware/authMiddleware';
+import { localDb, CommentDoc, NotificationDoc } from '../db.js';
+import { AuthenticatedRequest } from '../middleware/authMiddleware.js';
 
 export const addComment = async (req: AuthenticatedRequest, res: Response) => {
   try {

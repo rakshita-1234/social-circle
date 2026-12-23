@@ -1,6 +1,6 @@
 import { Router } from 'express';
-import { getNotifications, markRead, markAllRead } from '../controllers/notificationController';
-import { requireAuth } from '../middleware/authMiddleware';
+import { getNotifications, markRead, markAllRead } from '../controllers/notificationController.js';
+import { requireAuth } from '../middleware/authMiddleware.js';
 
 const router = Router();
 

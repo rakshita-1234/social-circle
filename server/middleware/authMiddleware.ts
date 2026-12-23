@@ -1,8 +1,12 @@
 import { Request, Response, NextFunction } from 'express';
 import jwt from 'jsonwebtoken';
-import { localDb, UserDoc } from '../db';
+import { localDb, UserDoc } from '../db.js';
 
 export const JWT_SECRET = process.env.JWT_SECRET || 'social-circle-super-secret-key-2026';
+
+if (!process.env.JWT_SECRET && process.env.NODE_ENV === 'production') {
+  console.warn('⚠️ WARNING: JWT_SECRET environment variable is not set in production. Set a strong secret in your deployment settings.');
+}
 
 export interface AuthenticatedRequest extends Request {
   user?: UserDoc;

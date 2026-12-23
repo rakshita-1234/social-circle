@@ -3,7 +3,10 @@ import axios from 'axios';
 import { User } from '../types';
 
 // Configure Axios defaults and interceptors globally
-if (typeof window !== 'undefined' && window.location.origin && window.location.origin !== 'null') {
+const configuredApiUrl = import.meta.env.VITE_API_URL?.trim();
+if (configuredApiUrl) {
+  axios.defaults.baseURL = configuredApiUrl.replace(/\/+$/, '');
+} else if (typeof window !== 'undefined' && window.location.origin && window.location.origin !== 'null') {
   axios.defaults.baseURL = window.location.origin;
 }
 

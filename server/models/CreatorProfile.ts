@@ -115,4 +115,4 @@ const CreatorProfileSchema: Schema = new Schema(
   }
 );
 
-export default mongoose.model<ICreatorProfile>('CreatorProfile', CreatorProfileSchema);
+export default (mongoose.models.CreatorProfile as mongoose.Model<ICreatorProfile>) || mongoose.model<ICreatorProfile>('CreatorProfile', CreatorProfileSchema);

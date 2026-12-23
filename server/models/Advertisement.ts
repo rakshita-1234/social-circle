@@ -32,4 +32,4 @@ const AdvertisementSchema: Schema = new Schema(
   }
 );
 
-export default mongoose.model<IAdvertisement>('Advertisement', AdvertisementSchema);
+export default (mongoose.models.Advertisement as mongoose.Model<IAdvertisement>) || mongoose.model<IAdvertisement>('Advertisement', AdvertisementSchema);

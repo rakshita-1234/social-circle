@@ -20,4 +20,4 @@ const HashtagSchema: Schema = new Schema(
   }
 );
 
-export default mongoose.model<IHashtag>('Hashtag', HashtagSchema);
+export default (mongoose.models.Hashtag as mongoose.Model<IHashtag>) || mongoose.model<IHashtag>('Hashtag', HashtagSchema);

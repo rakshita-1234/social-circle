@@ -129,6 +129,7 @@ export interface NotificationDoc {
   senderAvatar: string;
   type: 'like' | 'comment' | 'follow' | 'mention';
   postId?: string;
+  message?: string;
   isRead: boolean;
   createdAt: string;
 }
@@ -312,7 +313,7 @@ class LocalDB {
 
   private saveLocalOnly() {
     try {
-      fs.writeFileSync(DB_FILE, JSON.stringify({
+      const payload = JSON.stringify({
         users: this.users,
         posts: this.posts,
         comments: this.comments,
@@ -342,7 +343,16 @@ class LocalDB {
         collections: this.collections,
         analyticsList: this.analyticsList,
         verificationRequests: this.verificationRequests
-      }, null, 2));
+      }, null, 2);
+      const tmpFile = `${DB_FILE}.tmp`;
+      fs.writeFileSync(tmpFile, payload);
+      try {
+        fs.renameSync(tmpFile, DB_FILE);
+      } catch {
+        // Windows fallback if rename encounters a transient lock
+        fs.writeFileSync(DB_FILE, payload);
+        if (fs.existsSync(tmpFile)) fs.unlinkSync(tmpFile);
+      }
     } catch (e) {
       console.error("Failed to save local DB:", e);
     }
@@ -350,18 +360,26 @@ class LocalDB {
 
   async syncToMongo() {
     const syncCollection = async (model: any, docs: any[]) => {
-      if (!docs || docs.length === 0) return;
-      const operations = docs.map(doc => {
-        const { _id, ...fields } = doc;
-        return {
-          updateOne: {
-            filter: { id: doc.id },
-            update: { $set: fields },
-            upsert: true
-          }
-        };
-      });
-      await model.bulkWrite(operations);
+      if (!docs) return;
+      const validDocs = docs.filter(doc => doc && doc.id);
+      if (validDocs.length > 0) {
+        const operations = validDocs.map(doc => {
+          const { _id, ...fields } = doc;
+          return {
+            updateOne: {
+              filter: { id: doc.id },
+              update: { $set: fields },
+              upsert: true
+            }
+          };
+        });
+        await model.bulkWrite(operations);
+      }
+      // Remove documents deleted from localDb so they do not reappear on restart
+      if (mongoCache.hydrated) {
+        const ids = validDocs.map(d => d.id);
+        await model.deleteMany({ id: { $nin: ids } });
+      }
     };
 
     try {

@@ -73,15 +73,17 @@ export const EventsView: React.FC = () => {
     setTimeout(() => setToast(null), 3000);
   };
 
-  const fetchEvents = async () => {
+  const fetchEvents = async (syncSelected = true) => {
     try {
       setLoading(true);
-      const res = await axios.get(`/api/events?search=${searchQuery}`);
+      const res = await axios.get(`/api/events?search=${encodeURIComponent(searchQuery)}`);
       setEvents(res.data.events || []);
 
-      if (selectedEvent) {
-        const updated = (res.data.events || []).find((e: Event) => e.id === selectedEvent.id);
-        if (updated) setSelectedEvent(updated);
+      if (syncSelected) {
+        setSelectedEvent((prev) => {
+          if (!prev) return null;
+          return (res.data.events || []).find((e: Event) => e.id === prev.id) || prev;
+        });
       }
     } catch (err) {
       console.error('Failed to load events:', err);
@@ -205,7 +207,7 @@ export const EventsView: React.FC = () => {
             initial={{ opacity: 0, y: -20 }}
             animate={{ opacity: 1, y: 0 }}
             exit={{ opacity: 0, y: -20 }}
-            className={`fixed top-4 right-4 z-50 px-4 py-3 rounded-xl shadow-lg border text-xs font-bold flex items-center gap-2 ${
+            className={`fixed bottom-5 right-5 z-50 px-4 py-3 rounded-xl shadow-lg border text-xs font-bold flex items-center gap-2 ${
               toast.type === 'success' 
                 ? 'bg-emerald-50 text-emerald-800 border-emerald-100' 
                 : 'bg-rose-50 text-rose-800 border-rose-100'
@@ -239,13 +241,13 @@ export const EventsView: React.FC = () => {
           </div>
 
           {/* Search & Tabs */}
-          <div className="flex flex-col md:flex-row gap-4 items-center justify-between border-b border-slate-100 pb-4 mb-6">
-            <div className="flex bg-slate-100 p-1 rounded-xl w-full md:w-auto">
+          <div className="flex flex-col sm:flex-row flex-wrap gap-3 items-stretch sm:items-center justify-between border-b border-slate-100 pb-4 mb-6">
+            <div className="flex bg-slate-100 p-1 rounded-xl shrink-0">
               {['all', 'going', 'hosting'].map((tab) => (
                 <button
                   key={tab}
                   onClick={() => setActiveTab(tab as any)}
-                  className={`flex-1 md:flex-none px-4 py-1.5 rounded-lg text-xs font-bold transition capitalize ${
+                  className={`flex-1 sm:flex-none px-4 py-1.5 rounded-lg text-xs font-bold transition capitalize whitespace-nowrap shrink-0 cursor-pointer ${
                     activeTab === tab ? 'bg-white text-slate-800 shadow-sm' : 'text-slate-400 hover:text-slate-600'
                   }`}
                 >
@@ -254,11 +256,11 @@ export const EventsView: React.FC = () => {
               ))}
             </div>
 
-            <div className="relative w-full md:w-64">
+            <div className="relative flex-1 min-w-[200px] sm:max-w-xs">
               <Search className="absolute left-3 top-2.5 h-4 w-4 text-slate-400" />
               <input
                 type="text"
-                placeholder="Search events by location or title..."
+                placeholder="Search title or location..."
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
                 className="w-full bg-slate-50 border border-slate-100 rounded-xl py-2 pl-9 pr-4 text-xs font-medium text-slate-700 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-emerald-500/20"
@@ -379,7 +381,7 @@ export const EventsView: React.FC = () => {
           <button
             onClick={() => {
               setSelectedEvent(null);
-              fetchEvents();
+              fetchEvents(false);
             }}
             className="flex items-center gap-1.5 text-xs font-bold text-slate-500 hover:text-slate-800 mb-4 transition cursor-pointer"
           >
@@ -665,6 +667,7 @@ export const EventsView: React.FC = () => {
                   Plan & Establish Meetup Event
                 </h3>
                 <button 
+                  aria-label="Close create event modal"
                   onClick={() => setShowCreateModal(false)}
                   className="p-1 hover:bg-slate-200 rounded-lg transition text-slate-400"
                 >

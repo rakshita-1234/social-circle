@@ -16,7 +16,7 @@ import {
 type SubTab = 'account' | 'analytics' | 'ads' | 'verification' | 'privacy' | 'collections';
 
 export const BusinessDashboardView: React.FC = () => {
-  const { user, fetchCurrentUser } = useAuth();
+  const { user, refreshUser } = useAuth();
   const [activeTab, setActiveTab] = useState<SubTab>('account');
 
   // Loading states
@@ -126,7 +126,11 @@ export const BusinessDashboardView: React.FC = () => {
 
       // 6. Collections
       const collRes = await axios.get('/api/collections');
-      setCollections(collRes.data?.collections || []);
+      const collList = collRes.data?.collections || [];
+      setCollections(collList);
+      setSelectedCollection((prev: any) =>
+        prev ? collList.find((c: any) => c.id === prev.id) || null : null
+      );
 
       // Load Saved Posts directly for the collection display context
       const savedRes = await axios.get('/api/posts/saved');
@@ -154,7 +158,7 @@ export const BusinessDashboardView: React.FC = () => {
 
   useEffect(() => {
     fetchData();
-  }, [user, activeTab]);
+  }, [user?.id, activeTab]);
 
   // BUSINESS ACTIONS
   const handleSwitchAccount = async (type: 'personal' | 'creator' | 'business') => {
@@ -162,7 +166,7 @@ export const BusinessDashboardView: React.FC = () => {
     try {
       const res = await axios.post('/api/business/switch', { accountType: type });
       triggerMessage(res.data.message);
-      fetchCurrentUser();
+      await refreshUser();
     } catch (err: any) {
       triggerMessage(err.response?.data?.error || 'Switch failed', 'error');
     } finally {
@@ -176,7 +180,7 @@ export const BusinessDashboardView: React.FC = () => {
     try {
       const res = await axios.patch('/api/business/profile', businessProfile);
       triggerMessage(res.data.message);
-      fetchCurrentUser();
+      await refreshUser();
     } catch (err: any) {
       triggerMessage(err.response?.data?.error || 'Update failed', 'error');
     } finally {
@@ -230,7 +234,7 @@ export const BusinessDashboardView: React.FC = () => {
     try {
       const res = await axios.post('/api/verification/admin/update', { requestId, status, userId });
       triggerMessage(`Updated status to: ${status}`);
-      fetchCurrentUser();
+      await refreshUser();
       fetchData();
     } catch (err: any) {
       triggerMessage(err.response?.data?.error || 'Admin action failed', 'error');
@@ -249,14 +253,14 @@ export const BusinessDashboardView: React.FC = () => {
         hideReadReceipts: privacySettings.hideReadReceipts,
         closeFriends: privacySettings.closeFriendsText.split(',').map(s => s.trim()).filter(Boolean),
         hideStoryFrom: privacySettings.hideStoryFromText.split(',').map(s => s.trim()).filter(Boolean),
-        blockedUsers: privacySettings.closeFriendsText.split(',').map(s => s.trim()).filter(Boolean),
+        blockedUsers: privacySettings.blockedUsersText.split(',').map(s => s.trim()).filter(Boolean),
         mutedUsers: privacySettings.mutedUsersText.split(',').map(s => s.trim()).filter(Boolean),
         restrictedUsers: privacySettings.restrictedUsersText.split(',').map(s => s.trim()).filter(Boolean)
       };
 
       await axios.patch('/api/privacy/settings', payload);
       triggerMessage('Privacy settings persisted successfully.');
-      fetchCurrentUser();
+      await refreshUser();
     } catch (err: any) {
       triggerMessage(err.response?.data?.error || 'Privacy update failed', 'error');
     } finally {
@@ -308,7 +312,7 @@ export const BusinessDashboardView: React.FC = () => {
             initial={{ opacity: 0, y: -20 }}
             animate={{ opacity: 1, y: 0 }}
             exit={{ opacity: 0, y: -20 }}
-            className={`fixed top-5 right-5 z-50 px-5 py-3.5 rounded-2xl shadow-xl border text-xs font-bold flex items-center gap-2.5 ${
+            className={`fixed bottom-5 right-5 z-50 px-5 py-3.5 rounded-2xl shadow-xl border text-xs font-bold flex items-center gap-2.5 ${
               message.type === 'success'
                 ? 'bg-emerald-500 text-white border-emerald-400'
                 : 'bg-rose-500 text-white border-rose-400'
@@ -355,7 +359,7 @@ export const BusinessDashboardView: React.FC = () => {
         </div>
 
         {/* Workspace Menu Tabs */}
-        <div className="flex items-center gap-2 border-t border-slate-50 mt-6 pt-5 overflow-x-auto no-scrollbar">
+        <div className="flex flex-wrap items-center gap-2 border-t border-slate-50 mt-6 pt-5">
           {(
             [
               { id: 'account', label: 'Role & Profile', icon: Briefcase },
@@ -448,7 +452,7 @@ export const BusinessDashboardView: React.FC = () => {
                       <div>
                         <h4 className="text-xs font-bold text-slate-700">Business Profile Disabled</h4>
                         <p className="text-[10px] text-slate-400 max-w-xs mt-0.5">
-                          Please switch your account type to **Business** in the left sidebar to activate website, contact links, address cards, and office hours.
+                          Please switch your account type to <strong>Business</strong> on the left to activate website, contact links, address cards, and office hours.
                         </p>
                       </div>
                     </div>
@@ -954,15 +958,15 @@ export const BusinessDashboardView: React.FC = () => {
                     </span>
                   </div>
                   <p className="text-[10px] text-slate-400">
-                    To satisfy the prompt's request for full production approval, use this instant Admin workspace to verify/approve accounts or toggle badge status for testing.
+                    Review incoming verification submissions or toggle badge status for testing.
                   </p>
 
                   <div className="space-y-3 pt-1">
                     {/* Instant Admin toggle self */}
                     <div className="bg-slate-800/50 p-4 rounded-xl border border-slate-800 flex items-center justify-between">
                       <div>
-                        <span className="text-xs font-extrabold text-white block">Verify Current Self</span>
-                        <span className="text-[9px] text-slate-400">Force Golden Badge toggle on/off for @{user?.username}</span>
+                        <span className="text-xs font-extrabold text-white block">Verify Current Account</span>
+                        <span className="text-[9px] text-slate-400">Toggle Golden Badge on/off for @{user?.username}</span>
                       </div>
                       <button
                         onClick={() => handleAdminVerify(Math.random().toString(), user?.isVerified ? 'remove' : 'approved', user?.id)}
@@ -1228,7 +1232,10 @@ export const BusinessDashboardView: React.FC = () => {
                               <select
                                 onChange={(e) => {
                                   const cId = e.target.value;
-                                  if (cId) handleSaveToCollection(cId, post.id, 'post');
+                                  if (cId) {
+                                    handleSaveToCollection(cId, post.id, 'post');
+                                    e.target.value = '';
+                                  }
                                 }}
                                 className="bg-white border border-slate-200 rounded px-1.5 py-0.5 text-[9px] font-bold text-slate-600 focus:outline-none"
                                 defaultValue=""

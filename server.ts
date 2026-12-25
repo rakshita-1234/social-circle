@@ -40,7 +40,7 @@ async function startServer() {
   server.listen(PORT, '0.0.0.0', () => {
     console.log(`===================================================`);
     console.log(`🚀 Server running in ${process.env.NODE_ENV || 'development'} mode`);
-    console.log(`🔗 Access locally at: http://0.0.0.0:${PORT}`);
+    console.log(`🔗 Access locally at: http://localhost:${PORT} (http://0.0.0.0:${PORT})`);
     console.log(`===================================================`);
   });
 }

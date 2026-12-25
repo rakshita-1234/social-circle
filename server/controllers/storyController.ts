@@ -2,6 +2,7 @@ import { Response } from 'express';
 import { localDb, StoryDoc, isConnectedToMongo } from '../db.js';
 import { AuthenticatedRequest } from '../middleware/authMiddleware.js';
 import Story from '../models/Story.js';
+import { emitActivity } from '../socket.js';
 
 export const createStory = async (req: AuthenticatedRequest, res: Response) => {
   try {
@@ -27,6 +28,8 @@ export const createStory = async (req: AuthenticatedRequest, res: Response) => {
 
     localDb.stories.push(newStory);
     localDb.save();
+
+    emitActivity('activity_update', { type: 'story_created', story: newStory });
 
     return res.status(201).json({
       message: 'Story posted successfully!',
@@ -123,6 +126,7 @@ export const markStoryAsSeen = async (req: AuthenticatedRequest, res: Response) 
         }
       }
       localDb.save();
+      emitActivity('activity_update', { type: 'story_seen', storyId, userId: user.id, views: story.views });
     }
 
     return res.status(200).json({ message: 'Story marked as seen.', story });
@@ -160,6 +164,8 @@ export const deleteStory = async (req: AuthenticatedRequest, res: Response) => {
     // Delete from localDb
     localDb.stories.splice(storyIndex, 1);
     localDb.save();
+
+    emitActivity('activity_update', { type: 'story_deleted', storyId, userId: user.id });
 
     return res.status(200).json({ message: 'Story deleted successfully.' });
   } catch (err) {

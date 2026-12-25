@@ -173,7 +173,7 @@ export const CreatorHubView: React.FC = () => {
     });
 
     socket.on('live_comment_received', (comment: any) => {
-      setStreamMessages(prev => [...prev, comment]);
+      setStreamMessages(prev => prev.some(m => m.id === comment.id) ? prev : [...prev, comment]);
     });
 
     socket.on('live_reaction_received', (data: { userId: string; emoji: string }) => {
@@ -236,8 +236,9 @@ export const CreatorHubView: React.FC = () => {
       }));
     });
 
-    socket.on('audio_message_received', (message: any) => {
-      setRoomMessages(prev => [...prev, message]);
+    socket.on('audio_message_received', (data: any) => {
+      const msg = data?.message ?? data;
+      setRoomMessages(prev => prev.some(m => m.id === msg.id) ? prev : [...prev, msg]);
     });
 
     socket.on('audio_reaction_received', (data: { userId: string; emoji: string }) => {
@@ -1409,7 +1410,7 @@ export const CreatorHubView: React.FC = () => {
           {/* Listeners & Hand raisers */}
           <div className="space-y-3">
             <span className="text-[10px] font-bold text-slate-400 uppercase tracking-widest block">Listeners</span>
-            <div className="grid grid-cols-4 sm:grid-cols-6 md:grid-cols-8 gap-3">
+            <div className="grid grid-cols-2 min-[400px]:grid-cols-3 sm:grid-cols-6 md:grid-cols-8 gap-3">
               {roomParticipants.filter(p => p.role === 'listener').map((listener, idx) => (
                 <div key={idx} className="flex flex-col items-center justify-center bg-slate-950/20 border border-slate-800/50 rounded-lg py-2 px-1 relative">
                   <img

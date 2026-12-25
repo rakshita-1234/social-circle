@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import axios from 'axios';
 import { useAuth } from '../context/AuthContext';
 import { 
@@ -45,6 +45,20 @@ export const SettingsView: React.FC = () => {
 
   // Tab 5: Theme
   const [theme, setTheme] = useState(user?.theme || 'light');
+
+  // Sync form fields if user profile updates externally
+  useEffect(() => {
+    if (!user) return;
+    setName(user.name || '');
+    setBio(user.bio || '');
+    setWebsite(user.website || '');
+    setLocation(user.location || '');
+    setAvatarUrl(user.avatarUrl || '');
+    setCoverUrl(user.coverUrl || '');
+    setIsPrivate(user.isPrivate || false);
+    setNotificationsEnabled(user.notificationsEnabled ?? true);
+    setTheme(user.theme || 'light');
+  }, [user?.id, user?.website, user?.location, user?.name, user?.bio, user?.avatarUrl, user?.coverUrl, user?.isPrivate, user?.notificationsEnabled, user?.theme]);
 
   // Tab 6: Danger Zone
   const [confirmUsername, setConfirmUsername] = useState('');
@@ -504,6 +518,9 @@ export const SettingsView: React.FC = () => {
                 </div>
                 <button
                   type="button"
+                  role="switch"
+                  aria-checked={isPrivate}
+                  aria-label="Private Account"
                   onClick={() => handleUpdatePrivacy(!isPrivate)}
                   disabled={updating}
                   className={`w-12 h-6.5 rounded-full p-1 transition-colors duration-200 focus:outline-none cursor-pointer ${
@@ -537,6 +554,9 @@ export const SettingsView: React.FC = () => {
                 </div>
                 <button
                   type="button"
+                  role="switch"
+                  aria-checked={notificationsEnabled}
+                  aria-label="Enable Push Notifications"
                   onClick={() => handleUpdateNotifications(!notificationsEnabled)}
                   disabled={updating}
                   className={`w-12 h-6.5 rounded-full p-1 transition-colors duration-200 focus:outline-none cursor-pointer ${
@@ -574,7 +594,7 @@ export const SettingsView: React.FC = () => {
                       type="button"
                       onClick={() => handleUpdateTheme(preset.id)}
                       disabled={updating}
-                      className={`rounded-2xl border-2 p-5 text-left flex flex-col justify-between h-28 cursor-pointer transition ${
+                      className={`rounded-2xl border-2 p-4 text-left flex flex-col justify-between min-h-28 cursor-pointer transition ${
                         isSelected ? 'border-emerald-600 bg-white shadow-md shadow-emerald-50' : 'border-slate-100 bg-slate-50/50 hover:border-slate-200'
                       }`}
                     >
@@ -604,7 +624,7 @@ export const SettingsView: React.FC = () => {
                   <Trash2 className="h-4.5 w-4.5" />
                   <span>Account Danger Zone</span>
                 </h3>
-                <p className="text-[11px] text-slate-400 mt-0.5">irreversible processes that permanently purge data and followers.</p>
+                <p className="text-[11px] text-slate-400 mt-0.5">Irreversible processes that permanently purge data and followers.</p>
               </div>
 
               <div className="bg-rose-50/30 rounded-2xl border border-rose-100 p-5 space-y-4">

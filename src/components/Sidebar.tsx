@@ -1,6 +1,6 @@
-import React from 'react';
+import React, { useEffect, useRef } from 'react';
 import { useAuth } from '../context/AuthContext';
-import { Rss, MessageSquare, User as UserIcon, Sparkles, Heart, HelpCircle, Compass, Users, Settings as SettingsIcon, Search, Film, Phone, Calendar, Store, Crown, BarChart2, Radio } from 'lucide-react';
+import { Rss, MessageSquare, User as UserIcon, Sparkles, Heart, Bell, Compass, Users, Settings as SettingsIcon, Search, Film, Phone, Calendar, Store, Crown, BarChart2, Radio } from 'lucide-react';
 
 interface SidebarProps {
   activeView: string;
@@ -9,6 +9,22 @@ interface SidebarProps {
 
 export const Sidebar: React.FC<SidebarProps> = ({ activeView, onNavigate }) => {
   const { user } = useAuth();
+  const asideRef = useRef<HTMLElement>(null);
+
+  // Prevent wheel scrolling at top/bottom bounds of the sidebar from scrolling the main page
+  useEffect(() => {
+    const el = asideRef.current;
+    if (!el) return;
+    const onWheel = (e: WheelEvent) => {
+      const atTop = el.scrollTop <= 0 && e.deltaY < 0;
+      const atBottom = Math.ceil(el.scrollTop + el.clientHeight) >= el.scrollHeight && e.deltaY > 0;
+      if (atTop || atBottom) {
+        e.preventDefault();
+      }
+    };
+    el.addEventListener('wheel', onWheel, { passive: false });
+    return () => el.removeEventListener('wheel', onWheel);
+  }, [user?.id]);
 
   if (!user) return null;
 
@@ -26,17 +42,20 @@ export const Sidebar: React.FC<SidebarProps> = ({ activeView, onNavigate }) => {
     { id: 'groups', label: 'Groups', icon: Users },
     { id: 'events', label: 'Events', icon: Calendar },
     { id: 'marketplace', label: 'Marketplace', icon: Store },
-    { id: 'notifications', label: 'Notifications', icon: Sparkles },
+    { id: 'notifications', label: 'Notifications', icon: Bell },
     { id: 'saved', label: 'Saved Posts', icon: Heart },
     { id: 'profile', label: 'Profile', icon: UserIcon, targetId: user.id },
     { id: 'settings', label: 'Settings', icon: SettingsIcon },
   ] as const;
 
   return (
-    <aside className="hidden md:flex flex-col gap-6 w-64 shrink-0">
+    <aside
+      ref={asideRef}
+      className="hidden md:flex flex-col gap-6 w-64 shrink-0 sticky top-[88px] self-start h-[calc(100vh-112px)] overflow-y-auto overscroll-contain pr-1 pb-4"
+    >
       
       {/* Profile Card Summary */}
-      <div className="rounded-2xl border border-slate-100 bg-white p-5 shadow-sm text-center relative overflow-hidden">
+      <div className="shrink-0 rounded-2xl border border-slate-100 bg-white p-5 shadow-sm text-center relative overflow-hidden">
         {/* Subtle decorative cover bg */}
         <div className="absolute top-0 left-0 w-full h-12 bg-gradient-to-r from-emerald-400 to-emerald-600 opacity-20 pointer-events-none" />
         
@@ -82,7 +101,7 @@ export const Sidebar: React.FC<SidebarProps> = ({ activeView, onNavigate }) => {
       </div>
 
       {/* Navigation menu */}
-      <div className="rounded-2xl border border-slate-100 bg-white p-3.5 shadow-sm flex flex-col gap-1">
+      <div className="shrink-0 rounded-2xl border border-slate-100 bg-white p-3.5 shadow-sm flex flex-col gap-1">
         <span className="px-4 py-2 text-[10px] font-bold text-slate-400 uppercase tracking-widest block">Menu</span>
         {menuItems.map((item) => {
           const Icon = item.icon;
@@ -105,7 +124,7 @@ export const Sidebar: React.FC<SidebarProps> = ({ activeView, onNavigate }) => {
       </div>
 
       {/* Platform Decorative Branding Panel */}
-      <div className="rounded-2xl border border-slate-100 bg-gradient-to-br from-slate-900 to-slate-950 p-5 shadow-lg text-white relative overflow-hidden">
+      <div className="shrink-0 rounded-2xl border border-slate-100 bg-gradient-to-br from-slate-900 to-slate-950 p-5 shadow-lg text-white relative overflow-hidden">
         <div className="absolute -top-10 -right-10 w-24 h-24 bg-emerald-500/10 rounded-full blur-2xl" />
         <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-emerald-500 text-white mb-4">
           <Sparkles className="h-4.5 w-4.5" />
@@ -121,12 +140,12 @@ export const Sidebar: React.FC<SidebarProps> = ({ activeView, onNavigate }) => {
       </div>
 
       {/* Footer credits info */}
-      <div className="px-5 text-[10px] text-slate-400 leading-relaxed font-medium">
+      <div className="shrink-0 px-5 text-[10px] text-slate-400 leading-relaxed font-medium">
         <p>© 2026 Social Circle Inc.</p>
         <p className="mt-1 flex items-center gap-1">
-          <span>Production Ready Build</span>
+          <span>Social Circle</span>
           <span className="h-1.5 w-1.5 rounded-full bg-emerald-500 inline-block" />
-          <span>Active</span>
+          <span>Online</span>
         </p>
       </div>
 

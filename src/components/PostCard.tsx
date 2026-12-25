@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import axios from 'axios';
 import { useAuth } from '../context/AuthContext';
+import { useSocket, emitLocalActivity } from '../context/SocketContext';
 import { Heart, MessageCircle, MoreHorizontal, Edit, Trash2, Send, X, Globe, MessageSquare, Bookmark, Crown } from 'lucide-react';
 import { Post, Comment } from '../types';
 import { motion, AnimatePresence } from 'motion/react';
@@ -9,22 +10,28 @@ interface PostCardProps {
   post: Post;
   onPostDeleted: (postId: string) => void;
   onNavigateToProfile: (userId: string) => void;
+  initialIsSaved?: boolean;
 }
 
-export const PostCard: React.FC<PostCardProps> = ({ post, onPostDeleted, onNavigateToProfile }) => {
+export const PostCard: React.FC<PostCardProps> = ({ post, onPostDeleted, onNavigateToProfile, initialIsSaved }) => {
   const { user } = useAuth();
+  const { registerActivityListener } = useSocket();
   
+  // Content State (avoid mutating prop)
+  const [content, setContent] = useState(post.content);
+
   // Like States
   const [likes, setLikes] = useState<string[]>(post.likes || []);
   const [isLiked, setIsLiked] = useState(user ? (post.likes || []).includes(user.id) : false);
   const [likeLoading, setLikeLoading] = useState(false);
 
   // Saved States
-  const [isSaved, setIsSaved] = useState(false);
+  const [isSaved, setIsSaved] = useState(Boolean(initialIsSaved));
   const [saveLoading, setSaveLoading] = useState(false);
 
   // Comment States
   const [comments, setComments] = useState<Comment[]>([]);
+  const [commentsCount, setCommentsCount] = useState<number>(post.commentsCount ?? 0);
   const [showComments, setShowComments] = useState(false);
   const [newCommentText, setNewCommentText] = useState('');
   const [commentsLoading, setCommentsLoading] = useState(false);
@@ -43,6 +50,42 @@ export const PostCard: React.FC<PostCardProps> = ({ post, onPostDeleted, onNavig
   }, [post.likes, user]);
 
   useEffect(() => {
+    setContent(post.content);
+    setEditText(post.content);
+  }, [post.content]);
+
+  useEffect(() => {
+    if (post.commentsCount !== undefined) {
+      setCommentsCount(post.commentsCount);
+    }
+  }, [post.commentsCount]);
+
+  // Live sync likes, edits, and comments for this post across tabs/users
+  useEffect(() => {
+    return registerActivityListener((evt) => {
+      if (evt.postId !== post.id && evt.post?.id !== post.id) return;
+      if (evt.type === 'post_liked' && Array.isArray(evt.likes)) {
+        setLikes(evt.likes);
+        if (user) setIsLiked(evt.likes.includes(user.id));
+      } else if (evt.type === 'post_updated' && evt.post) {
+        setContent(evt.post.content);
+        setEditText(evt.post.content);
+      } else if (evt.type === 'comment_created' && evt.comment) {
+        setComments(prev => (prev.some(c => c.id === evt.comment.id) ? prev : [...prev, evt.comment]));
+        if (typeof evt.commentsCount === 'number') setCommentsCount(evt.commentsCount);
+      } else if (evt.type === 'comment_deleted' && evt.commentId) {
+        setComments(prev => prev.filter(c => c.id !== evt.commentId));
+        if (typeof evt.commentsCount === 'number') setCommentsCount(evt.commentsCount);
+      }
+    });
+  }, [post.id, user?.id]);
+
+  useEffect(() => {
+    if (initialIsSaved !== undefined) {
+      setIsSaved(initialIsSaved);
+      return;
+    }
+    if (post.isAd) return;
     const checkSavedStatus = async () => {
       try {
         const res = await axios.get('/api/posts/saved');
@@ -56,7 +99,7 @@ export const PostCard: React.FC<PostCardProps> = ({ post, onPostDeleted, onNavig
     if (user) {
       checkSavedStatus();
     }
-  }, [post.id, user]);
+  }, [post.id, post.isAd, user, initialIsSaved]);
 
   const handleLike = async () => {
     if (!user || likeLoading) return;
@@ -90,7 +133,9 @@ export const PostCard: React.FC<PostCardProps> = ({ post, onPostDeleted, onNavig
     setIsSaved(!originallySaved);
 
     try {
-      await axios.post(`/api/posts/${post.id}/save`);
+      const res = await axios.post(`/api/posts/${post.id}/save`);
+      setIsSaved(res.data.isSaved);
+      emitLocalActivity('activity_update', { type: 'post_saved', postId: post.id, isSaved: res.data.isSaved });
     } catch (err) {
       console.error('Failed to toggle save post:', err);
       setIsSaved(originallySaved); // rollback
@@ -103,7 +148,9 @@ export const PostCard: React.FC<PostCardProps> = ({ post, onPostDeleted, onNavig
     setCommentsLoading(true);
     try {
       const res = await axios.get(`/api/comments/post/${post.id}`);
-      setComments(res.data.comments);
+      const list = res.data.comments || [];
+      setComments(list);
+      setCommentsCount(list.length);
     } catch (err) {
       console.error('Failed to load comments:', err);
     } finally {
@@ -126,7 +173,12 @@ export const PostCard: React.FC<PostCardProps> = ({ post, onPostDeleted, onNavig
 
     try {
       const res = await axios.post(`/api/comments/post/${post.id}`, { content: commentContent });
-      setComments(prev => [...prev, res.data.comment]);
+      setComments(prev => (prev.some(c => c.id === res.data.comment.id) ? prev : [...prev, res.data.comment]));
+      if (typeof res.data.commentsCount === 'number') {
+        setCommentsCount(res.data.commentsCount);
+      } else {
+        setCommentsCount(prev => prev + 1);
+      }
     } catch (err) {
       console.error('Failed to add comment:', err);
     }
@@ -134,8 +186,13 @@ export const PostCard: React.FC<PostCardProps> = ({ post, onPostDeleted, onNavig
 
   const handleDeleteComment = async (commentId: string) => {
     try {
-      await axios.delete(`/api/comments/${commentId}`);
+      const res = await axios.delete(`/api/comments/${commentId}`);
       setComments(prev => prev.filter(c => c.id !== commentId));
+      if (typeof res.data.commentsCount === 'number') {
+        setCommentsCount(res.data.commentsCount);
+      } else {
+        setCommentsCount(prev => Math.max(0, prev - 1));
+      }
     } catch (err) {
       console.error('Failed to delete comment:', err);
     }
@@ -146,7 +203,8 @@ export const PostCard: React.FC<PostCardProps> = ({ post, onPostDeleted, onNavig
     setUpdateLoading(true);
     try {
       const res = await axios.patch(`/api/posts/${post.id}`, { content: editText });
-      post.content = res.data.post.content;
+      setContent(res.data.post.content);
+      setEditText(res.data.post.content);
       setIsEditing(false);
       setShowMenu(false);
     } catch (err) {
@@ -261,6 +319,7 @@ export const PostCard: React.FC<PostCardProps> = ({ post, onPostDeleted, onNavig
           <div className="relative">
             <button
               onClick={() => setShowMenu(!showMenu)}
+              aria-label="Post options"
               className="p-1 rounded-full hover:bg-slate-100 text-slate-500 hover:text-slate-700 transition cursor-pointer"
             >
               <MoreHorizontal className="h-5 w-5" />
@@ -301,7 +360,7 @@ export const PostCard: React.FC<PostCardProps> = ({ post, onPostDeleted, onNavig
             <div className="flex gap-2 justify-end">
               <button
                 type="button"
-                onClick={() => { setIsEditing(false); setEditText(post.content); }}
+                onClick={() => { setIsEditing(false); setEditText(content); }}
                 className="px-3 py-1.5 rounded-lg border border-slate-200 text-xs font-semibold text-slate-600 hover:bg-slate-50 cursor-pointer"
               >
                 Cancel
@@ -316,7 +375,7 @@ export const PostCard: React.FC<PostCardProps> = ({ post, onPostDeleted, onNavig
             </div>
           </form>
         ) : (
-          <p className="text-slate-800 text-sm leading-relaxed whitespace-pre-wrap">{post.content}</p>
+          <p className="text-slate-800 text-sm leading-relaxed whitespace-pre-wrap">{content}</p>
         )}
       </div>
 
@@ -324,6 +383,7 @@ export const PostCard: React.FC<PostCardProps> = ({ post, onPostDeleted, onNavig
       {renderImages()}
 
       {/* Stats and Action Bar */}
+      {!post.isAd && (
       <div className="mt-5 flex items-center justify-between border-t border-b border-slate-50 py-3 text-slate-500 text-xs font-semibold">
         <button
           onClick={handleLike}
@@ -342,7 +402,7 @@ export const PostCard: React.FC<PostCardProps> = ({ post, onPostDeleted, onNavig
           }`}
         >
           <MessageCircle className="h-4.5 w-4.5" />
-          <span>View Comments</span>
+          <span>{commentsCount > 0 ? `${commentsCount} ${commentsCount === 1 ? 'Comment' : 'Comments'}` : 'View Comments'}</span>
         </button>
 
         <button
@@ -355,6 +415,7 @@ export const PostCard: React.FC<PostCardProps> = ({ post, onPostDeleted, onNavig
           <span>{isSaved ? 'Saved' : 'Save'}</span>
         </button>
       </div>
+      )}
 
       {/* Comments Drawer Expansion */}
       <AnimatePresence>
@@ -378,6 +439,7 @@ export const PostCard: React.FC<PostCardProps> = ({ post, onPostDeleted, onNavig
                 />
                 <button
                   type="submit"
+                  aria-label="Submit comment"
                   disabled={!newCommentText.trim()}
                   className="p-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 active:scale-95 text-white disabled:opacity-40 transition-all cursor-pointer"
                 >

@@ -1,6 +1,7 @@
 import { Response } from 'express';
 import { localDb, ReelDoc, SavedReelDoc, NotificationDoc } from '../db.js';
 import { AuthenticatedRequest } from '../middleware/authMiddleware.js';
+import { emitActivity } from '../socket.js';
 
 // Get Reels (Supports paging, dynamic filtering by creator or saved status)
 export const getReels = async (req: AuthenticatedRequest, res: Response) => {
@@ -22,7 +23,7 @@ export const getReels = async (req: AuthenticatedRequest, res: Response) => {
           userId: creator.id,
           username: creator.username,
           userAvatar: creator.avatarUrl,
-          videoUrl: 'https://assets.mixkit.co/videos/preview/mixkit-girl-in-neon-sign-in-the-night-42284-large.mp4',
+          videoUrl: 'https://interactive-examples.mdn.mozilla.net/media/cc0-videos/flower.mp4',
           thumbnailUrl: 'https://images.unsplash.com/photo-1514306191717-452ec28c7814?auto=format&fit=crop&w=300&q=80',
           caption: 'Neon vibes in the city night. 🌆💡 #neon #cyberpunk #citylife',
           likes: [],
@@ -45,7 +46,7 @@ export const getReels = async (req: AuthenticatedRequest, res: Response) => {
           userId: creator.id,
           username: creator.username,
           userAvatar: creator.avatarUrl,
-          videoUrl: 'https://assets.mixkit.co/videos/preview/mixkit-waves-breaking-in-the-shore-from-above-41584-large.mp4',
+          videoUrl: 'https://www.w3schools.com/html/mov_bbb.mp4',
           thumbnailUrl: 'https://images.unsplash.com/photo-1505118380757-91f5f5632de0?auto=format&fit=crop&w=300&q=80',
           caption: 'Dynamic ocean waves breaking on the shore. 🌊 Feel the calm breeze. #ocean #waves #nature #peaceful',
           likes: [],
@@ -59,8 +60,8 @@ export const getReels = async (req: AuthenticatedRequest, res: Response) => {
           userId: creator.id,
           username: creator.username,
           userAvatar: creator.avatarUrl,
-          videoUrl: 'https://assets.mixkit.co/videos/preview/mixkit-skater-performing-a-trick-in-the-neon-night-42296-large.mp4',
-          thumbnailUrl: 'https://images.unsplash.com/photo-1564982722483-e2394693d745?auto=format&fit=crop&w=300&q=80',
+          videoUrl: 'https://interactive-examples.mdn.mozilla.net/media/cc0-videos/flower.mp4',
+          thumbnailUrl: 'https://images.unsplash.com/photo-1541701494587-cb58502866ab?auto=format&fit=crop&w=400&q=80',
           caption: 'Chasing sunsets and performing kickflips. 🛹🌇 #skater #skateboarding #neon #aesthetic',
           likes: [],
           comments: [],
@@ -139,6 +140,8 @@ export const uploadReel = async (req: AuthenticatedRequest, res: Response) => {
     localDb.reels.unshift(newReel);
     localDb.save();
 
+    emitActivity('activity_update', { type: 'reel_created', reel: newReel });
+
     return res.status(201).json({
       message: 'Reel uploaded successfully!',
       reel: newReel
@@ -169,6 +172,8 @@ export const editReel = async (req: AuthenticatedRequest, res: Response) => {
     if (thumbnailUrl !== undefined) reel.thumbnailUrl = thumbnailUrl;
 
     localDb.save();
+
+    emitActivity('activity_update', { type: 'reel_updated', reel });
 
     return res.status(200).json({
       message: 'Reel updated successfully!',
@@ -201,6 +206,8 @@ export const deleteReel = async (req: AuthenticatedRequest, res: Response) => {
     // Remove Reel
     localDb.reels.splice(index, 1);
     localDb.save();
+
+    emitActivity('activity_update', { type: 'reel_deleted', reelId });
 
     return res.status(200).json({ message: 'Reel deleted successfully.' });
   } catch (err) {
@@ -236,14 +243,18 @@ export const toggleLikeReel = async (req: AuthenticatedRequest, res: Response) =
           senderUsername: user.username,
           senderAvatar: user.avatarUrl,
           type: 'like',
+          message: 'liked your reel.',
           isRead: false,
           createdAt: new Date().toISOString()
         };
         localDb.notifications.push(notification);
+        emitActivity('notification_new', notification, reel.userId);
       }
     }
 
     localDb.save();
+
+    emitActivity('activity_update', { type: 'reel_liked', reelId, likes: reel.likes, actorId: user.id, isLiked: !isLiked });
 
     return res.status(200).json({
       message: isLiked ? 'Reel unliked.' : 'Reel liked.',
@@ -291,13 +302,17 @@ export const commentReel = async (req: AuthenticatedRequest, res: Response) => {
         senderUsername: user.username,
         senderAvatar: user.avatarUrl,
         type: 'comment',
+        message: 'commented on your reel.',
         isRead: false,
         createdAt: new Date().toISOString()
       };
       localDb.notifications.push(notification);
+      emitActivity('notification_new', notification, reel.userId);
     }
 
     localDb.save();
+
+    emitActivity('activity_update', { type: 'reel_commented', reelId, comment: newComment, comments: reel.comments });
 
     return res.status(201).json({
       message: 'Comment added successfully.',
@@ -363,6 +378,7 @@ export const viewReel = async (req: AuthenticatedRequest, res: Response) => {
     if (!reel.views.includes(viewerId)) {
       reel.views.push(viewerId);
       localDb.save();
+      emitActivity('activity_update', { type: 'reel_viewed', reelId, viewsCount: reel.views.length });
     }
 
     return res.status(200).json({

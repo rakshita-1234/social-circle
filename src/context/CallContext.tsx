@@ -69,6 +69,7 @@ interface CallContextType {
   toggleBackgroundBlur: () => void;
   toggleRaiseHand: () => void;
   sendEmojiReaction: (emoji: string) => void;
+  toggleScreenShare: () => Promise<void>;
 }
 
 const CallContext = createContext<CallContextType | undefined>(undefined);
@@ -382,7 +383,7 @@ export const CallProvider: React.FC<{ children: React.ReactNode }> = ({ children
     socket.emit('reject-call', { to: callerInfo.id });
     
     axios.post('/api/calls/log', {
-      receiverId: user?.id,
+      receiverId: callerInfo.id,
       duration: 0,
       type: callType,
       status: 'rejected'
@@ -469,34 +470,6 @@ export const CallProvider: React.FC<{ children: React.ReactNode }> = ({ children
         isSharingScreen: false,
         stream
       }]);
-
-      // If testing in solo sandbox, let's auto-generate lovely responsive simulated participants to showcase grid
-      setTimeout(() => {
-        const dummyUsers = [
-          { id: 'usr_sarah', name: 'Sarah Connor', avatarUrl: 'https://images.unsplash.com/photo-1494790108377-be9c29b29330?auto=format&fit=crop&w=150&q=80', mic: true, cam: type === 'video' },
-          { id: 'usr_john', name: 'John Doe', avatarUrl: 'https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?auto=format&fit=crop&w=150&q=80', mic: false, cam: false },
-          { id: 'usr_alex', name: 'Alex Mercer', avatarUrl: 'https://images.unsplash.com/photo-1500648767791-00dcc994a43e?auto=format&fit=crop&w=150&q=80', mic: true, cam: type === 'video' }
-        ];
-
-        dummyUsers.forEach((u, index) => {
-          setTimeout(() => {
-            setGroupParticipants(prev => {
-              if (prev.some(p => p.id === u.id)) return prev;
-              const fakeStream = createSimulatedStream(type, `${u.name.toUpperCase()} FEED`);
-              return [...prev, {
-                id: u.id,
-                name: u.name,
-                avatarUrl: u.avatarUrl,
-                cameraEnabled: u.cam,
-                micEnabled: u.mic,
-                raisedHand: false,
-                isSharingScreen: false,
-                stream: fakeStream
-              }];
-            });
-          }, (index + 1) * 1500);
-        });
-      }, 1000);
 
     } catch (err) {
       console.error('Start group call failed:', err);
@@ -777,7 +750,17 @@ export const CallProvider: React.FC<{ children: React.ReactNode }> = ({ children
         const videoTrack = displayStream.getVideoTracks()[0];
         if (videoTrack) {
           videoTrack.onended = () => {
-            toggleScreenShare(); // Revert back to camera automatically
+            if (localStreamRef.current) {
+              localStreamRef.current.getTracks().forEach(track => track.stop());
+            }
+            acquireUserMedia(callType || 'video').then((cameraStream) => {
+              localStreamRef.current = cameraStream;
+              setLocalStream(cameraStream);
+              setScreenSharing(false);
+              if (isGroupCall && roomId && user && socket) {
+                socket.emit('screen-share', { roomId, userId: user.id, isSharing: false });
+              }
+            }).catch((err) => console.error('Revert to camera error:', err));
           };
         }
       } catch (err) {
@@ -1074,7 +1057,8 @@ export const CallProvider: React.FC<{ children: React.ReactNode }> = ({ children
       toggleFacingMode,
       toggleBackgroundBlur,
       toggleRaiseHand,
-      sendEmojiReaction
+      sendEmojiReaction,
+      toggleScreenShare
     }}>
       {children}
     </CallContext.Provider>

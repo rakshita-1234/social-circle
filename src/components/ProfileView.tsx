@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react';
 import axios from 'axios';
 import { useAuth } from '../context/AuthContext';
 import { useCall } from '../context/CallContext';
+import { useSocket } from '../context/SocketContext';
 import { Post, User, Reel } from '../types';
 import { PostCard } from './PostCard';
 import { 
@@ -24,7 +25,9 @@ import {
   MessageCircle,
   Sparkles,
   Phone,
-  Video
+  Video,
+  Heart,
+  Send
 } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
 
@@ -39,6 +42,7 @@ type ProfileTab = 'posts' | 'reels' | 'saved';
 export const ProfileView: React.FC<ProfileViewProps> = ({ userId, onNavigateToChat, onNavigateToProfile }) => {
   const { user: currentUser, updateProfile, refreshUser } = useAuth();
   const { startCall } = useCall();
+  const { registerActivityListener } = useSocket();
   
   const [profileUser, setProfileUser] = useState<User | null>(null);
   const [posts, setPosts] = useState<Post[]>([]);
@@ -123,8 +127,59 @@ export const ProfileView: React.FC<ProfileViewProps> = ({ userId, onNavigateToCh
 
   useEffect(() => {
     fetchProfileAndPosts();
-    setActiveTab('posts'); // reset active tab
-  }, [userId, currentUser?.followers, currentUser?.following]);
+  }, [userId]);
+
+  useEffect(() => {
+    setActiveTab('posts'); // reset active tab only when switching profiles
+  }, [userId]);
+
+  // Live sync profile counts, posts, reels, and edits across tabs/users
+  useEffect(() => {
+    return registerActivityListener((evt) => {
+      if (evt.type === 'follow_toggled') {
+        if (evt.targetUserId === userId) {
+          setFollowersCount(evt.followersCount);
+          if (currentUser && evt.actorId === currentUser.id) {
+            setIsFollowing(evt.isFollowing);
+          }
+          setProfileUser(prev => {
+            if (!prev) return prev;
+            const followers = prev.followers || [];
+            const nextFollowers = evt.isFollowing
+              ? (followers.includes(evt.actorId) ? followers : [...followers, evt.actorId])
+              : followers.filter(id => id !== evt.actorId);
+            return { ...prev, followers: nextFollowers };
+          });
+        }
+        if (evt.actorId === userId) {
+          setProfileUser(prev => {
+            if (!prev) return prev;
+            const following = prev.following || [];
+            const nextFollowing = evt.isFollowing
+              ? (following.includes(evt.targetUserId) ? following : [...following, evt.targetUserId])
+              : following.filter(id => id !== evt.targetUserId);
+            return { ...prev, following: nextFollowing };
+          });
+        }
+      } else if (evt.type === 'post_created' && evt.post?.userId === userId) {
+        setPosts(prev => (prev.some(p => p.id === evt.post.id) ? prev : [evt.post, ...prev]));
+      } else if (evt.type === 'post_updated' && evt.post) {
+        setPosts(prev => prev.map(p => (p.id === evt.post.id ? { ...p, ...evt.post } : p)));
+      } else if (evt.type === 'post_deleted' && evt.postId) {
+        setPosts(prev => prev.filter(p => p.id !== evt.postId));
+        setSavedPosts(prev => prev.filter(p => p.id !== evt.postId));
+      } else if (evt.type === 'post_liked' && evt.postId) {
+        setPosts(prev => prev.map(p => (p.id === evt.postId ? { ...p, likes: evt.likes } : p)));
+      } else if (evt.type === 'profile_updated' && evt.user?.id === userId) {
+        setProfileUser(prev => (prev ? { ...prev, ...evt.user } : evt.user));
+      } else if (evt.type === 'reel_created' && evt.reel?.userId === userId) {
+        setUserReels(prev => (prev.some(r => r.id === evt.reel.id) ? prev : [evt.reel, ...prev]));
+      } else if (evt.type === 'reel_deleted' && evt.reelId) {
+        setUserReels(prev => prev.filter(r => r.id !== evt.reelId));
+        setSavedReels(prev => prev.filter(r => r.id !== evt.reelId));
+      }
+    });
+  }, [userId, currentUser?.id]);
 
   // Fetch tab contents when clicking reels or saved
   useEffect(() => {
@@ -566,8 +621,8 @@ export const ProfileView: React.FC<ProfileViewProps> = ({ userId, onNavigateToCh
                           <span>{reel.views?.length || 0}</span>
                         </span>
                         <span className="flex items-center gap-1">
-                          <Check className="h-3 w-3 text-rose-400" />
-                          <span>{reel.likes.length} L</span>
+                          <Heart className="h-3 w-3 text-rose-400" />
+                          <span>{reel.likes.length}</span>
                         </span>
                       </div>
                     </div>
@@ -625,6 +680,8 @@ export const ProfileView: React.FC<ProfileViewProps> = ({ userId, onNavigateToCh
                     <PostCard
                       key={post.id}
                       post={post}
+                      initialIsSaved={true}
+                      onPostDeleted={(deletedId) => setSavedPosts(prev => prev.filter(p => p.id !== deletedId))}
                       onNavigateToProfile={onNavigateToProfile}
                     />
                   ))
@@ -742,11 +799,12 @@ export const ProfileView: React.FC<ProfileViewProps> = ({ userId, onNavigateToCh
           <motion.div
             initial={{ opacity: 0, scale: 0.95 }}
             animate={{ opacity: 1, scale: 1 }}
-            className="w-full max-w-md bg-white rounded-3xl overflow-hidden shadow-2xl border border-slate-100 flex flex-col animate-in"
+            className="w-full max-w-md max-h-[90vh] bg-white rounded-3xl overflow-hidden shadow-2xl border border-slate-100 flex flex-col animate-in"
           >
-            <div className="flex items-center justify-between px-6 py-4 border-b border-slate-100 bg-slate-50">
+            <div className="flex items-center justify-between px-6 py-4 border-b border-slate-100 bg-slate-50 shrink-0">
               <h3 className="text-sm font-bold text-slate-800">Edit Profile Details</h3>
               <button
+                aria-label="Close edit profile modal"
                 onClick={() => setShowEditModal(false)}
                 className="p-1 rounded-full hover:bg-slate-200 text-slate-500 cursor-pointer"
               >
@@ -754,7 +812,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({ userId, onNavigateToCh
               </button>
             </div>
 
-            <form onSubmit={handleUpdateProfileSubmit} className="p-6 space-y-4 overflow-y-auto max-h-[75vh] no-scrollbar">
+            <form onSubmit={handleUpdateProfileSubmit} className="p-6 space-y-4 overflow-y-auto flex-1">
               {editError && (
                 <div className="p-3 bg-rose-50 border border-rose-100 text-xs font-semibold text-rose-600 rounded-xl">
                   {editError}
@@ -957,8 +1015,8 @@ export const ProfileView: React.FC<ProfileViewProps> = ({ userId, onNavigateToCh
                       onClick={handleLikeSelectedReel}
                       className={`flex items-center gap-1 font-bold ${selectedReel.likes.includes(currentUser?.id || '') ? 'text-rose-600' : 'hover:text-slate-600'}`}
                     >
-                      <Check className="h-3.5 w-3.5" />
-                      <span>{selectedReel.likes.length} Likes</span>
+                      <Heart className={`h-3.5 w-3.5 ${selectedReel.likes.includes(currentUser?.id || '') ? 'fill-current' : ''}`} />
+                      <span>{selectedReel.likes.length} {selectedReel.likes.length === 1 ? 'Like' : 'Likes'}</span>
                     </button>
                     <span className="flex items-center gap-1 font-bold">
                       <Eye className="h-3.5 w-3.5" />
@@ -997,8 +1055,8 @@ export const ProfileView: React.FC<ProfileViewProps> = ({ userId, onNavigateToCh
                     className="flex-1 bg-white border border-slate-200 rounded-xl px-3 py-1.5 text-xs focus:outline-none"
                     required
                   />
-                  <button type="submit" className="p-1.5 bg-emerald-600 text-white rounded-xl hover:bg-emerald-700 cursor-pointer shrink-0">
-                    <Check className="h-4 w-4" />
+                  <button type="submit" aria-label="Send comment" className="p-1.5 bg-emerald-600 text-white rounded-xl hover:bg-emerald-700 cursor-pointer shrink-0">
+                    <Send className="h-4 w-4" />
                   </button>
                 </form>
 

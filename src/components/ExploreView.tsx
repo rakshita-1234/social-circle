@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import axios from 'axios';
 import { useAuth } from '../context/AuthContext';
+import { useSocket } from '../context/SocketContext';
 import { Flame, Compass, MessageSquare, Heart, Hash, Sparkles, UserCheck, ChevronRight, Check, Plus, AlertCircle } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
 import { Post, User } from '../types';
@@ -26,7 +27,8 @@ interface TrendingHashtag {
 }
 
 export const ExploreView: React.FC<ExploreViewProps> = ({ onNavigateToProfile, onSearchHashtag }) => {
-  const { user, fetchCurrentUser } = useAuth();
+  const { user, refreshUser } = useAuth();
+  const { registerActivityListener } = useSocket();
   const [loading, setLoading] = useState(true);
   const [data, setData] = useState<{
     trendingPosts: Post[];
@@ -56,6 +58,16 @@ export const ExploreView: React.FC<ExploreViewProps> = ({ onNavigateToProfile, o
 
   useEffect(() => {
     fetchExploreData();
+    return registerActivityListener((evt) => {
+      if (evt.type === 'post_created' || evt.type === 'post_deleted' || evt.type === 'follow_toggled') {
+        fetchExploreData();
+      } else if (evt.type === 'post_liked' && evt.postId) {
+        setData(prev => ({
+          ...prev,
+          trendingPosts: prev.trendingPosts.map(p => (p.id === evt.postId ? { ...p, likes: evt.likes } : p))
+        }));
+      }
+    });
   }, []);
 
   useEffect(() => {
@@ -70,15 +82,9 @@ export const ExploreView: React.FC<ExploreViewProps> = ({ onNavigateToProfile, o
 
   const handleFollowToggle = async (targetUserId: string) => {
     try {
-      const isFollowing = followingMap[targetUserId];
-      if (isFollowing) {
-        await axios.post(`/api/users/${targetUserId}/unfollow`);
-        setFollowingMap(prev => ({ ...prev, [targetUserId]: false }));
-      } else {
-        await axios.post(`/api/users/${targetUserId}/follow`);
-        setFollowingMap(prev => ({ ...prev, [targetUserId]: true }));
-      }
-      fetchCurrentUser(); // refresh auth state stats
+      const res = await axios.post(`/api/users/follow/${targetUserId}`);
+      setFollowingMap(prev => ({ ...prev, [targetUserId]: res.data.isFollowing }));
+      refreshUser(); // refresh auth state stats
     } catch (err) {
       console.error('Failed to follow/unfollow in explore view:', err);
     }

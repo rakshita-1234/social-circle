@@ -35,7 +35,6 @@ export const createGroup = async (req: AuthenticatedRequest, res: Response): Pro
     if (isConnectedToMongo) {
       const dbGroup = new Group(newGroupData);
       await dbGroup.save();
-      newGroupData.id = dbGroup._id.toString();
     }
 
     localDb.groups.push(newGroupData);

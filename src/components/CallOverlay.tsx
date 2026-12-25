@@ -253,11 +253,11 @@ export const CallOverlay: React.FC = () => {
 
           {/* 1. OUTGOING CALL SCREEN */}
           {callState === 'calling' && (
-            <div className="flex-1 flex flex-col items-center justify-center p-8 text-center relative">
+            <div className="flex-1 flex flex-col items-center justify-center p-6 sm:p-8 text-center relative overflow-hidden">
               {/* Pulsating decorative background circles */}
               <div className="absolute inset-0 flex items-center justify-center pointer-events-none">
-                <div className="w-64 h-64 bg-emerald-500/10 rounded-full animate-ping duration-1000" />
-                <div className="w-96 h-96 bg-emerald-500/5 rounded-full animate-pulse" />
+                <div className="w-56 h-56 sm:w-64 sm:h-64 bg-emerald-500/10 rounded-full animate-ping duration-1000" />
+                <div className="w-72 h-72 sm:w-96 sm:h-96 bg-emerald-500/5 rounded-full animate-pulse" />
               </div>
 
               <div className="relative z-10 flex flex-col items-center">
@@ -289,10 +289,10 @@ export const CallOverlay: React.FC = () => {
 
           {/* 2. INCOMING CALL SCREEN */}
           {callState === 'incoming' && (
-            <div className="flex-1 flex flex-col items-center justify-center p-8 text-center relative">
+            <div className="flex-1 flex flex-col items-center justify-center p-6 sm:p-8 text-center relative overflow-hidden">
               <div className="absolute inset-0 flex items-center justify-center pointer-events-none">
-                <div className="w-64 h-64 bg-teal-500/10 rounded-full animate-ping duration-1000" />
-                <div className="w-96 h-96 bg-teal-500/5 rounded-full animate-pulse" />
+                <div className="w-56 h-56 sm:w-64 sm:h-64 bg-teal-500/10 rounded-full animate-ping duration-1000" />
+                <div className="w-72 h-72 sm:w-96 sm:h-96 bg-teal-500/5 rounded-full animate-pulse" />
               </div>
 
               <div className="relative z-10 flex flex-col items-center">

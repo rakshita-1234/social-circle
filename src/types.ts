@@ -14,6 +14,16 @@ export interface User {
   followers: string[]; // User IDs
   following: string[]; // User IDs
   createdAt: string;
+  accountType?: 'personal' | 'creator' | 'business';
+  isVerified?: boolean;
+  closeFriends?: string[];
+  hideStoryFrom?: string[];
+  hideLastSeen?: boolean;
+  hideOnlineStatus?: boolean;
+  hideReadReceipts?: boolean;
+  blockedUsers?: string[];
+  mutedUsers?: string[];
+  restrictedUsers?: string[];
 }
 
 export interface Post {
@@ -24,7 +34,10 @@ export interface Post {
   content: string;
   images: string[];
   likes: string[]; // User IDs of people who liked
+  commentsCount?: number;
   createdAt: string;
+  isAd?: boolean;
+  isVerified?: boolean;
 }
 
 export interface Comment {
@@ -85,6 +98,7 @@ export interface Notification {
   senderAvatar: string;
   type: 'like' | 'comment' | 'follow' | 'mention';
   postId?: string;
+  message?: string;
   isRead: boolean;
   createdAt: string;
 }

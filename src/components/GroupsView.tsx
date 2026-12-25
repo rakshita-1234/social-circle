@@ -87,16 +87,18 @@ export const GroupsView: React.FC = () => {
     setTimeout(() => setNotification(null), 3000);
   };
 
-  const fetchGroups = async () => {
+  const fetchGroups = async (syncSelected = true) => {
     try {
       setLoading(true);
-      const res = await axios.get(`/api/groups?search=${searchQuery}`);
+      const res = await axios.get(`/api/groups?search=${encodeURIComponent(searchQuery)}`);
       setGroups(res.data.groups || []);
       
-      // Update selected group if it's currently open
-      if (selectedGroup) {
-        const updated = (res.data.groups || []).find((g: Group) => g.id === selectedGroup.id);
-        if (updated) setSelectedGroup(updated);
+      // Update selected group safely without stale closure snap-back
+      if (syncSelected) {
+        setSelectedGroup((prev) => {
+          if (!prev) return null;
+          return (res.data.groups || []).find((g: Group) => g.id === prev.id) || prev;
+        });
       }
     } catch (err) {
       console.error('Failed to fetch groups:', err);
@@ -277,7 +279,7 @@ export const GroupsView: React.FC = () => {
             initial={{ opacity: 0, y: -20 }}
             animate={{ opacity: 1, y: 0 }}
             exit={{ opacity: 0, y: -20 }}
-            className={`fixed top-4 right-4 z-50 px-4 py-3 rounded-xl shadow-lg border text-xs font-bold flex items-center gap-2 ${
+            className={`fixed bottom-5 right-5 z-50 px-4 py-3 rounded-xl shadow-lg border text-xs font-bold flex items-center gap-2 ${
               notification.type === 'success' 
                 ? 'bg-emerald-50 text-emerald-800 border-emerald-100' 
                 : 'bg-rose-50 text-rose-800 border-rose-100'
@@ -442,7 +444,7 @@ export const GroupsView: React.FC = () => {
           <button
             onClick={() => {
               setSelectedGroup(null);
-              fetchGroups();
+              fetchGroups(false);
             }}
             className="flex items-center gap-1.5 text-xs font-bold text-slate-500 hover:text-slate-800 mb-4 transition cursor-pointer"
           >
@@ -711,11 +713,11 @@ export const GroupsView: React.FC = () => {
                                 }`}
                               >
                                 <Heart className={`h-4 w-4 ${hasLiked ? 'fill-current' : ''}`} />
-                                <span>{post.likes?.length || 0} Likes</span>
+                                <span>{post.likes?.length || 0} {(post.likes?.length || 0) === 1 ? 'Like' : 'Likes'}</span>
                               </button>
                               <div className="flex items-center gap-1">
                                 <MessageSquare className="h-4 w-4" />
-                                <span>{post.comments?.length || 0} Comments</span>
+                                <span>{post.comments?.length || 0} {(post.comments?.length || 0) === 1 ? 'Comment' : 'Comments'}</span>
                               </div>
                             </div>
 
@@ -846,6 +848,7 @@ export const GroupsView: React.FC = () => {
                   Create a New Community Group
                 </h3>
                 <button 
+                  aria-label="Close create group modal"
                   onClick={() => setShowCreateModal(false)}
                   className="p-1 hover:bg-slate-200 rounded-lg transition text-slate-400"
                 >

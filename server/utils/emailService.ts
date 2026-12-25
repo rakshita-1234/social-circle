@@ -6,6 +6,14 @@ interface SendResetEmailParams {
   resetLink: string;
 }
 
+const escapeHtml = (str: string) =>
+  str
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+
 export const sendResetPasswordEmail = async ({ email, name, resetLink }: SendResetEmailParams): Promise<{ sent: boolean; message: string; debugLink?: string }> => {
   const smtpHost = process.env.SMTP_HOST;
   const smtpPort = parseInt(process.env.SMTP_PORT || '587', 10);
@@ -13,6 +21,8 @@ export const sendResetPasswordEmail = async ({ email, name, resetLink }: SendRes
   const smtpPass = process.env.SMTP_PASS;
   const smtpSecure = process.env.SMTP_SECURE === 'true';
   const smtpFrom = process.env.SMTP_FROM || '"Social Circle" <support@socialcircle.com>';
+  const safeName = escapeHtml(name);
+  const safeResetLink = escapeHtml(resetLink);
 
   const htmlContent = `
     <!DOCTYPE html>
@@ -125,11 +135,11 @@ export const sendResetPasswordEmail = async ({ email, name, resetLink }: SendRes
           <h1>Social Circle</h1>
         </div>
         <div class="content">
-          <p class="greeting">Hi ${name},</p>
+          <p class="greeting">Hi ${safeName},</p>
           <p class="body-text">We received a request to reset the password for your account on Social Circle. To proceed, please click the secure button below to choose a new password.</p>
           
           <div class="button-container">
-            <a href="${resetLink}" class="btn-reset" target="_blank">Reset Password</a>
+            <a href="${safeResetLink}" class="btn-reset" target="_blank">Reset Password</a>
           </div>
 
           <div class="warning-text">
@@ -137,7 +147,7 @@ export const sendResetPasswordEmail = async ({ email, name, resetLink }: SendRes
           </div>
 
           <p class="body-text" style="margin-bottom: 8px; font-size: 13px; font-weight: 600;">If the button above does not work, copy and paste the following URL into your browser:</p>
-          <div class="link-text">${resetLink}</div>
+          <div class="link-text">${safeResetLink}</div>
         </div>
         <div class="footer">
           <p>Need support? Reply directly to this email or contact us at <a href="mailto:support@socialcircle.com">support@socialcircle.com</a>.</p>
@@ -159,7 +169,7 @@ export const sendResetPasswordEmail = async ({ email, name, resetLink }: SendRes
     return {
       sent: true,
       message: 'Reset link generated (SMTP not configured, printed to console).',
-      debugLink: resetLink
+      ...(process.env.NODE_ENV !== 'production' ? { debugLink: resetLink } : {})
     };
   }
 
@@ -191,7 +201,7 @@ export const sendResetPasswordEmail = async ({ email, name, resetLink }: SendRes
     return {
       sent: false,
       message: `Failed to send email. Error: ${error.message}`,
-      debugLink: resetLink // Return the debug link anyway so testing can proceed
+      ...(process.env.NODE_ENV !== 'production' ? { debugLink: resetLink } : {})
     };
   }
 };

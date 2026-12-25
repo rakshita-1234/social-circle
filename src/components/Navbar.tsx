@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { useAuth } from '../context/AuthContext';
-import { useSocket } from '../context/SocketContext';
+import { useSocket, emitLocalActivity } from '../context/SocketContext';
 import { Search, Bell, LogOut, User as UserIcon, MessageSquare, Sparkles, CheckCheck } from 'lucide-react';
 import axios from 'axios';
 import { Notification, User } from '../types';
@@ -12,7 +12,7 @@ interface NavbarProps {
 
 export const Navbar: React.FC<NavbarProps> = ({ onNavigate, activeView }) => {
   const { user, logout } = useAuth();
-  const { registerMessageListener } = useSocket();
+  const { registerMessageListener, registerNotificationListener, registerNotificationsReadListener } = useSocket();
 
   // Search States
   const [searchQuery, setSearchQuery] = useState('');
@@ -57,9 +57,32 @@ export const Navbar: React.FC<NavbarProps> = ({ onNavigate, activeView }) => {
         }
       });
 
+      // Listen for live new notifications immediately
+      const cleanupNotif = registerNotificationListener((notif) => {
+        setNotifications(prev => {
+          if (prev.some(n => n.id === notif.id)) return prev;
+          const next = [notif, ...prev];
+          setUnreadNotifCount(next.filter(n => !n.isRead).length);
+          return next;
+        });
+      });
+
+      // Keep read status synced live with NotificationsView / other tabs
+      const cleanupNotifRead = registerNotificationsReadListener((data) => {
+        setNotifications(prev => {
+          const next = prev.map(n =>
+            data.all || n.id === data.notificationId ? { ...n, isRead: true } : n
+          );
+          setUnreadNotifCount(next.filter(n => !n.isRead).length);
+          return next;
+        });
+      });
+
       return () => {
         clearInterval(timer);
         cleanupMsg();
+        cleanupNotif();
+        cleanupNotifRead();
       };
     }
   }, [user, activeView]);
@@ -101,6 +124,7 @@ export const Navbar: React.FC<NavbarProps> = ({ onNavigate, activeView }) => {
       await axios.post('/api/notifications/read-all');
       setNotifications(prev => prev.map(n => ({ ...n, isRead: true })));
       setUnreadNotifCount(0);
+      emitLocalActivity('notifications_read', { all: true });
     } catch (err) {
       console.error('Failed to mark all notifications read:', err);
     }
@@ -112,13 +136,14 @@ export const Navbar: React.FC<NavbarProps> = ({ onNavigate, activeView }) => {
         await axios.post(`/api/notifications/${notif.id}/read`);
         setNotifications(prev => prev.map(n => n.id === notif.id ? { ...n, isRead: true } : n));
         setUnreadNotifCount(prev => Math.max(0, prev - 1));
+        emitLocalActivity('notifications_read', { notificationId: notif.id });
       }
       setShowNotifDropdown(false);
 
       // Route depending on type
       if (notif.type === 'follow') {
         onNavigate('profile', notif.senderId);
-      } else if (notif.type === 'like' || notif.type === 'comment') {
+      } else if (notif.type === 'like' || notif.type === 'comment' || notif.type === 'mention') {
         onNavigate('feed'); // takes them to feed where posts are loaded
       }
     } catch (err) {
@@ -130,12 +155,12 @@ export const Navbar: React.FC<NavbarProps> = ({ onNavigate, activeView }) => {
 
   return (
     <header className="sticky top-0 z-40 w-full border-b border-slate-100 bg-white/85 backdrop-blur-md">
-      <div className="mx-auto flex h-16 max-w-7xl items-center justify-between px-4 sm:px-6">
+      <div className="mx-auto flex h-16 max-w-7xl items-center justify-between px-3 sm:px-6 gap-1 sm:gap-2">
         
         {/* Brand Logo */}
         <div 
           onClick={() => onNavigate('feed')} 
-          className="flex items-center gap-2 cursor-pointer group"
+          className="flex items-center gap-2 cursor-pointer group shrink-0"
         >
           <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-gradient-to-br from-emerald-500 to-emerald-600 text-white shadow-md shadow-emerald-500/20 group-hover:scale-105 transition-transform duration-200">
             <Sparkles className="h-5 w-5" />
@@ -146,7 +171,7 @@ export const Navbar: React.FC<NavbarProps> = ({ onNavigate, activeView }) => {
         </div>
 
         {/* Dynamic Search Box */}
-        <div ref={searchRef} className="relative flex-1 max-w-sm mx-4 sm:mx-8">
+        <div ref={searchRef} className="relative flex-1 min-w-0 max-w-sm mx-1.5 sm:mx-8">
           <div className="relative">
             <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-400" />
             <input
@@ -170,7 +195,7 @@ export const Navbar: React.FC<NavbarProps> = ({ onNavigate, activeView }) => {
 
           {/* Search Dropdown */}
           {showSearchDropdown && (searchQuery.trim().length > 0 || searchResults.length > 0) && (
-            <div className="absolute top-12 left-0 w-full bg-white rounded-2xl shadow-xl border border-slate-100 py-2 z-50 max-h-80 overflow-y-auto">
+            <div className="fixed sm:absolute left-3 right-3 sm:left-0 sm:right-auto top-[68px] sm:top-12 sm:w-full bg-white rounded-2xl shadow-xl border border-slate-100 py-2 z-50 max-h-80 overflow-y-auto overscroll-contain">
               {searchResults.length === 0 ? (
                 <div className="px-4 py-3 text-center text-xs font-medium text-slate-400">
                   No people found matching "{searchQuery}"
@@ -204,7 +229,7 @@ export const Navbar: React.FC<NavbarProps> = ({ onNavigate, activeView }) => {
         </div>
 
         {/* Global Toolbar */}
-        <div className="flex items-center gap-2 sm:gap-4">
+        <div className="flex items-center gap-1 sm:gap-4 shrink-0">
           
           {/* Chat Shortcut */}
           <button
@@ -212,6 +237,7 @@ export const Navbar: React.FC<NavbarProps> = ({ onNavigate, activeView }) => {
               setUnreadChatBadge(false);
               onNavigate('chat');
             }}
+            aria-label="Messages"
             className={`p-2 rounded-xl text-slate-600 hover:bg-slate-100 hover:text-slate-900 transition relative cursor-pointer ${
               activeView === 'chat' ? 'bg-slate-100 text-emerald-600' : ''
             }`}
@@ -231,6 +257,7 @@ export const Navbar: React.FC<NavbarProps> = ({ onNavigate, activeView }) => {
                   fetchNotifications();
                 }
               }}
+              aria-label="Notifications"
               className="p-2 rounded-xl text-slate-600 hover:bg-slate-100 hover:text-slate-900 transition relative cursor-pointer"
             >
               <Bell className="h-5.5 w-5.5" />
@@ -243,7 +270,7 @@ export const Navbar: React.FC<NavbarProps> = ({ onNavigate, activeView }) => {
 
             {/* Notification Dropdown */}
             {showNotifDropdown && (
-              <div className="absolute right-0 mt-3 w-80 bg-white rounded-2xl shadow-2xl border border-slate-100 py-2 z-50 max-h-96 flex flex-col overflow-hidden">
+              <div className="fixed sm:absolute left-3 right-3 sm:left-auto sm:right-0 top-[68px] sm:top-auto sm:mt-3 w-auto sm:w-80 bg-white rounded-2xl shadow-2xl border border-slate-100 py-2 z-50 max-h-[75vh] sm:max-h-96 flex flex-col overflow-hidden">
                 <div className="flex items-center justify-between px-4 py-2 border-b border-slate-50">
                   <span className="text-xs font-bold text-slate-800">Notifications</span>
                   {unreadNotifCount > 0 && (
@@ -280,9 +307,14 @@ export const Navbar: React.FC<NavbarProps> = ({ onNavigate, activeView }) => {
                         <div className="flex-1 min-w-0">
                           <p className="text-xs text-slate-700 leading-normal">
                             <span className="font-bold text-slate-900">@{notif.senderUsername}</span>{' '}
-                            {notif.type === 'like' && 'liked your post.'}
-                            {notif.type === 'comment' && 'commented on your post.'}
-                            {notif.type === 'follow' && 'started following you.'}
+                            {notif.message || (
+                              <>
+                                {notif.type === 'like' && 'liked your post.'}
+                                {notif.type === 'comment' && 'commented on your post.'}
+                                {notif.type === 'follow' && 'started following you.'}
+                                {notif.type === 'mention' && 'mentioned you.'}
+                              </>
+                            )}
                           </p>
                           <span className="text-[10px] text-slate-400 mt-1 block">
                             {new Date(notif.createdAt).toLocaleDateString(undefined, {
@@ -305,7 +337,7 @@ export const Navbar: React.FC<NavbarProps> = ({ onNavigate, activeView }) => {
           </div>
 
           {/* Quick User Avatar Dropdown & Log out */}
-          <div className="flex items-center gap-1 border-l border-slate-100 pl-4">
+          <div className="flex items-center gap-0.5 sm:gap-1 border-l border-slate-100 pl-2 sm:pl-4">
             <div 
               onClick={() => onNavigate('profile', user.id)}
               className="flex items-center gap-2 cursor-pointer hover:opacity-90 transition group"

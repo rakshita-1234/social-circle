@@ -79,7 +79,8 @@ export const updateBusinessProfile = async (req: AuthenticatedRequest, res: Resp
     }
 
     localDb.save();
-    return res.status(200).json({ message: 'Business profile updated successfully.', profile, user: dbUser });
+    const userSafe = dbUser ? (({ passwordHash: _, ...rest }) => rest)(dbUser) : undefined;
+    return res.status(200).json({ message: 'Business profile updated successfully.', profile, user: userSafe });
   } catch (err) {
     console.error('Update business profile error:', err);
     return res.status(500).json({ error: 'Failed to update business profile.' });
@@ -467,7 +468,8 @@ export const adminUpdateVerification = async (req: AuthenticatedRequest, res: Re
     }
 
     localDb.save();
-    return res.status(200).json({ message: `Verification request status updated to: ${status}.`, user: dbUser });
+    const userSafe = dbUser ? (({ passwordHash: _, ...rest }) => rest)(dbUser) : undefined;
+    return res.status(200).json({ message: `Verification request status updated to: ${status}.`, user: userSafe });
   } catch (err) {
     console.error('Admin verification update error:', err);
     return res.status(500).json({ error: 'Failed to update verification.' });
@@ -483,44 +485,48 @@ export const getProfessionalAnalytics = async (req: AuthenticatedRequest, res: R
     const user = req.user;
     if (!user) return res.status(401).json({ error: 'Unauthorized' });
 
-    let analytics = localDb.analyticsList.find(a => a.userId === user.id);
-    if (!analytics) {
-      // Generate very sleek initial mock analytics so the dashboard doesn't display raw zero lines
-      const dates = Array.from({ length: 7 }, (_, i) => {
-        const d = new Date();
-        d.setDate(d.getDate() - (6 - i));
-        return d.toISOString().split('T')[0];
-      });
+    const dates = Array.from({ length: 7 }, (_, i) => {
+      const d = new Date();
+      d.setDate(d.getDate() - (6 - i));
+      return d.toISOString().split('T')[0];
+    });
 
-      const startFollowers = user.followers?.length || 150;
-      const followersGrowth = dates.map((date, idx) => ({
-        date,
-        count: startFollowers + Math.floor(idx * 8 + Math.random() * 5)
-      }));
+    const userPosts = localDb.posts.filter(p => p.userId === user.id);
+    const userStories = localDb.stories.filter(s => s.userId === user.id);
+    const userReels = localDb.reels.filter(r => r.userId === user.id);
+    const userMessages = localDb.messages.filter(m => m.senderId === user.id || m.receiverId === user.id);
+    const userCalls = localDb.callHistories.filter(c => c.callerId === user.id || c.receiverId === user.id);
 
-      analytics = {
-        id: 'an_' + Math.random().toString(36).substr(2, 9),
-        userId: user.id,
-        followersGrowth,
-        profileVisits: Math.floor(250 + Math.random() * 200),
-        postReach: Math.floor(1200 + Math.random() * 500),
-        storyReach: Math.floor(600 + Math.random() * 300),
-        reelReach: Math.floor(2200 + Math.random() * 1000),
-        messageCount: Math.floor(45 + Math.random() * 20),
-        callCount: Math.floor(8 + Math.random() * 5),
-        audienceInsights: [
-          { ageGroup: '13-17', percentage: 10 },
-          { ageGroup: '18-24', percentage: 45 },
-          { ageGroup: '25-34', percentage: 30 },
-          { ageGroup: '35-44', percentage: 10 },
-          { ageGroup: '45+', percentage: 5 }
-        ],
-        createdAt: new Date().toISOString()
-      };
+    const postLikes = userPosts.reduce((sum, p) => sum + (p.likes?.length || 0), 0);
+    const storyViews = userStories.reduce((sum, s) => sum + (s.views?.length || 0), 0);
+    const reelViews = userReels.reduce((sum, r) => sum + (r.views?.length || 0), 0);
+    const followersCount = user.followers?.length || 0;
 
-      localDb.analyticsList.push(analytics);
-      localDb.save();
-    }
+    const followersGrowth = dates.map((date, idx) => ({
+      date,
+      count: idx === dates.length - 1 ? followersCount : Math.max(0, followersCount - (dates.length - 1 - idx))
+    }));
+
+    const existingAnalytics = localDb.analyticsList.find(a => a.userId === user.id);
+    const analytics = {
+      id: existingAnalytics?.id || 'an_' + user.id,
+      userId: user.id,
+      followersGrowth,
+      profileVisits: postLikes + storyViews + reelViews + followersCount,
+      postReach: userPosts.length + postLikes,
+      storyReach: storyViews,
+      reelReach: reelViews,
+      messageCount: userMessages.length,
+      callCount: userCalls.length,
+      audienceInsights: [
+        { ageGroup: '13-17', percentage: 0 },
+        { ageGroup: '18-24', percentage: 0 },
+        { ageGroup: '25-34', percentage: 0 },
+        { ageGroup: '35-44', percentage: 0 },
+        { ageGroup: '45+', percentage: 0 }
+      ],
+      createdAt: existingAnalytics?.createdAt || new Date().toISOString()
+    };
 
     return res.status(200).json({ analytics });
   } catch (err) {
@@ -634,13 +640,12 @@ export const getRecommendations = async (req: AuthenticatedRequest, res: Respons
       .sort((a, b) => (b.count || 0) - (a.count || 0))
       .slice(0, 6);
 
-    const trendingTopics = [
-      { id: 't1', topic: 'AI Engineering', postsCount: 1420 },
-      { id: 't2', topic: 'Tech Startup Ecosystem', postsCount: 980 },
-      { id: 't3', topic: 'UI/UX Glassmorphism Design', postsCount: 654 },
-      { id: 't4', topic: 'Fullstack React Architecture', postsCount: 521 },
-      { id: 't5', topic: 'Creator Economy 2026', postsCount: 420 },
-    ];
+    const trendingTopics = trendingHashtags.map((tag, idx) => ({
+      id: tag.id || `t${idx}`,
+      topic: `#${tag.name}`,
+      query: `#${tag.name}`,
+      postsCount: tag.count || (tag.posts?.length || 0),
+    }));
 
     // 4. Recommended Reels & Smart Feed Ranking
     // We can boost post scores based on hashtag matches, author verification, and if it is an advertisement

@@ -74,7 +74,8 @@ const AudioRoomSchema: Schema = new Schema(
     recordingUrl: { type: String, default: '' }
   },
   {
-    timestamps: true
+    timestamps: true,
+    suppressReservedKeysWarning: true
   }
 );
 

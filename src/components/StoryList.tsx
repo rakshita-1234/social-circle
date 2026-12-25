@@ -1,12 +1,14 @@
 import React, { useState, useEffect, useRef } from 'react';
 import axios from 'axios';
 import { useAuth } from '../context/AuthContext';
+import { useSocket } from '../context/SocketContext';
 import { Plus, X, ChevronLeft, ChevronRight, Play, Pause, Film, Image as ImageIcon, Eye, Trash2 } from 'lucide-react';
 import { UserStories, Story } from '../types';
 import { motion, AnimatePresence } from 'motion/react';
 
 export const StoryList: React.FC = () => {
   const { user } = useAuth();
+  const { registerActivityListener } = useSocket();
   const [activeStories, setActiveStories] = useState<UserStories[]>([]);
   const [loading, setLoading] = useState(true);
 
@@ -45,7 +47,31 @@ export const StoryList: React.FC = () => {
 
   useEffect(() => {
     fetchStories();
+    return registerActivityListener((evt) => {
+      if (evt.type === 'story_created' || evt.type === 'story_deleted') {
+        fetchStories();
+      } else if (evt.type === 'story_seen' && evt.storyId && Array.isArray(evt.views)) {
+        setActiveStories(prev =>
+          prev.map(group => ({
+            ...group,
+            stories: group.stories.map(s => (s.id === evt.storyId ? { ...s, views: evt.views } : s))
+          }))
+        );
+      }
+    });
   }, []);
+
+  // Close Story Viewer on Escape key
+  useEffect(() => {
+    if (viewingUserIndex === null) return;
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setViewingUserIndex(null);
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [viewingUserIndex]);
 
   // Story playback timer
   useEffect(() => {
@@ -435,12 +461,14 @@ export const StoryList: React.FC = () => {
 
                 <div className="flex items-center gap-1.5">
                   <button
+                    aria-label={isPaused ? 'Play story' : 'Pause story'}
                     onClick={() => setIsPaused(!isPaused)}
                     className="p-1.5 rounded-full hover:bg-white/10 text-white cursor-pointer"
                   >
                     {isPaused ? <Play className="h-4.5 w-4.5" /> : <Pause className="h-4.5 w-4.5" />}
                   </button>
                   <button
+                    aria-label="Close story viewer"
                     onClick={() => setViewingUserIndex(null)}
                     className="p-1.5 rounded-full hover:bg-white/10 text-white cursor-pointer"
                   >
@@ -481,7 +509,7 @@ export const StoryList: React.FC = () => {
                 <div className="flex items-center gap-1.5 text-white/90 text-xs font-semibold">
                   <Eye className="h-4 w-4 text-emerald-400" />
                   <span>
-                    {activeStories[viewingUserIndex].stories[viewingStoryIndex]?.views?.length || 0} views
+                    {activeStories[viewingUserIndex].stories[viewingStoryIndex]?.views?.length || 0} {(activeStories[viewingUserIndex].stories[viewingStoryIndex]?.views?.length || 0) === 1 ? 'view' : 'views'}
                   </span>
                 </div>
                 {activeStories[viewingUserIndex].userId === user.id && (

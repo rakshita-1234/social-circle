@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { AuthProvider, useAuth } from './context/AuthContext';
 import { SocketProvider } from './context/SocketContext';
 import { Navbar } from './components/Navbar';
@@ -23,23 +23,86 @@ import { BusinessDashboardView } from './components/BusinessDashboardView';
 import { LiveStreamingView } from './components/LiveStreamingView';
 import { CallProvider } from './context/CallContext';
 import { CallOverlay } from './components/CallOverlay';
-import { Rss, MessageSquare, User as UserIcon, Sparkles, Film, Phone, Users, Calendar, Store, Crown } from 'lucide-react';
+import { Rss, MessageSquare, User as UserIcon, Sparkles, Film, Users, Calendar, Store, Crown, Menu, X, Compass, Search, BarChart2, Radio, Phone, Bell, Heart, Settings as SettingsIcon } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
 
 type AppView = 'feed' | 'explore' | 'chat' | 'saved' | 'profile' | 'settings' | 'notifications' | 'search' | 'reels' | 'calls' | 'groups' | 'events' | 'marketplace' | 'creator' | 'recommendations' | 'business' | 'live';
 
+const VALID_VIEWS: AppView[] = ['feed', 'explore', 'chat', 'saved', 'profile', 'settings', 'notifications', 'search', 'reels', 'calls', 'groups', 'events', 'marketplace', 'creator', 'recommendations', 'business', 'live'];
+
+const parseHashRoute = (): { view: AppView; targetId: string } => {
+  if (typeof window === 'undefined') return { view: 'feed', targetId: '' };
+  const raw = window.location.hash.replace(/^#\/?/, '');
+  if (!raw) return { view: 'feed', targetId: '' };
+  const [viewPart, ...rest] = raw.split('/');
+  const decodedTarget = decodeURIComponent(rest.join('/'));
+  if (VALID_VIEWS.includes(viewPart as AppView)) {
+    return { view: viewPart as AppView, targetId: decodedTarget };
+  }
+  return { view: 'feed', targetId: '' };
+};
+
 const AppContent: React.FC = () => {
   const { user, loading } = useAuth();
-  const [view, setView] = useState<AppView>('feed');
-  const [profileUserId, setProfileUserId] = useState<string>('');
-  const [searchQueryPrefill, setSearchQueryPrefill] = useState<string>('');
+  const initialRoute = parseHashRoute();
+  const [view, setView] = useState<AppView>(initialRoute.view);
+  const [profileUserId, setProfileUserId] = useState<string>(initialRoute.view === 'profile' ? initialRoute.targetId : '');
+  const [chatUserId, setChatUserId] = useState<string>(initialRoute.view === 'chat' ? initialRoute.targetId : '');
+  const [searchQueryPrefill, setSearchQueryPrefill] = useState<string>(initialRoute.view === 'search' ? initialRoute.targetId : '');
+  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+
+  // Apply persisted user theme ('light' | 'dark' | 'slate')
+  useEffect(() => {
+    const root = document.documentElement;
+    root.classList.remove('dark', 'theme-slate');
+    const selectedTheme = user?.theme || 'light';
+    if (selectedTheme === 'dark') {
+      root.classList.add('dark');
+    } else if (selectedTheme === 'slate') {
+      root.classList.add('theme-slate');
+    }
+  }, [user?.theme]);
+
+  // Reset navigation state when user logs out (wait until auth hydration completes)
+  useEffect(() => {
+    if (loading) return;
+    if (!user) {
+      setView('feed');
+      setProfileUserId('');
+      setChatUserId('');
+      setSearchQueryPrefill('');
+      setMobileMenuOpen(false);
+      if (window.location.hash) {
+        window.history.replaceState(null, '', window.location.pathname + window.location.search);
+      }
+    }
+  }, [user?.id, loading]);
+
+  // Keep URL hash synced with active view so browser refresh stays on the current page
+  useEffect(() => {
+    if (!user) return;
+    let nextHash = `#${view}`;
+    if (view === 'profile' && profileUserId) nextHash += `/${encodeURIComponent(profileUserId)}`;
+    else if (view === 'chat' && chatUserId) nextHash += `/${encodeURIComponent(chatUserId)}`;
+    else if (view === 'search' && searchQueryPrefill) nextHash += `/${encodeURIComponent(searchQueryPrefill)}`;
+    if (window.location.hash !== nextHash) {
+      window.history.replaceState(null, '', nextHash);
+    }
+  }, [user, view, profileUserId, chatUserId, searchQueryPrefill]);
 
   const handleNavigate = (targetView: AppView, targetId?: string) => {
     setView(targetView);
+    setMobileMenuOpen(false);
     if (targetView === 'profile' && targetId) {
       setProfileUserId(targetId);
     } else if (targetView === 'profile' && user) {
       setProfileUserId(user.id);
+    }
+
+    if (targetView === 'chat') {
+      setChatUserId(targetId || '');
+    } else {
+      setChatUserId('');
     }
 
     if (targetView === 'search') {
@@ -113,7 +176,7 @@ const AppContent: React.FC = () => {
                 {view === 'recommendations' && (
                   <AIRecommendationsView
                     onNavigateToProfile={(uid) => handleNavigate('profile', uid)}
-                    onNavigateToView={(v) => handleNavigate(v)}
+                    onNavigateToView={(v, targetId) => handleNavigate(v, targetId)}
                   />
                 )}
                 {view === 'business' && <BusinessDashboardView />}
@@ -130,14 +193,17 @@ const AppContent: React.FC = () => {
                     onNavigateToProfile={(uid) => handleNavigate('profile', uid)}
                   />
                 )}
-                {view === 'chat' && <ChatWindow />}
+                {view === 'chat' && <ChatWindow initialUserId={chatUserId} />}
               </motion.div>
             </AnimatePresence>
           </div>
 
           {/* Right Panel: Desktop Suggested/Trending sidebar */}
           {(view === 'feed' || view === 'explore' || view === 'saved' || view === 'search') && (
-            <RightSidebar onNavigateToProfile={(uid) => handleNavigate('profile', uid)} />
+            <RightSidebar
+              onNavigateToProfile={(uid) => handleNavigate('profile', uid)}
+              onSelectHashtag={(tag) => handleNavigate('search', tag)}
+            />
           )}
 
         </main>
@@ -145,10 +211,10 @@ const AppContent: React.FC = () => {
 
       {/* MOBILE BOTTOM NAVIGATION BAR */}
       {user && (
-        <nav className="md:hidden fixed bottom-0 left-0 w-full border-t border-slate-100 bg-white/95 backdrop-blur-md h-16 px-6 flex items-center justify-around z-40 shadow-lg">
+        <nav className="md:hidden fixed bottom-0 left-0 w-full border-t border-slate-100 bg-white/95 backdrop-blur-md min-h-16 px-2 pb-[env(safe-area-inset-bottom)] flex items-center justify-around z-40 shadow-lg">
           <button
             onClick={() => handleNavigate('feed')}
-            className={`flex flex-col items-center gap-1 cursor-pointer transition-colors ${
+            className={`flex flex-col items-center gap-0.5 cursor-pointer transition-colors px-2 py-1 ${
               view === 'feed' ? 'text-emerald-600' : 'text-slate-400 hover:text-slate-600'
             }`}
           >
@@ -157,48 +223,18 @@ const AppContent: React.FC = () => {
           </button>
 
           <button
-            onClick={() => handleNavigate('groups')}
-            className={`flex flex-col items-center gap-1 cursor-pointer transition-colors ${
-              view === 'groups' ? 'text-emerald-600' : 'text-slate-400 hover:text-slate-600'
+            onClick={() => handleNavigate('explore')}
+            className={`flex flex-col items-center gap-0.5 cursor-pointer transition-colors px-2 py-1 ${
+              view === 'explore' ? 'text-emerald-600' : 'text-slate-400 hover:text-slate-600'
             }`}
           >
-            <Users className="h-5 w-5" />
-            <span className="text-[10px] font-bold">Groups</span>
-          </button>
-
-          <button
-            onClick={() => handleNavigate('events')}
-            className={`flex flex-col items-center gap-1 cursor-pointer transition-colors ${
-              view === 'events' ? 'text-emerald-600' : 'text-slate-400 hover:text-slate-600'
-            }`}
-          >
-            <Calendar className="h-5 w-5" />
-            <span className="text-[10px] font-bold">Events</span>
-          </button>
-
-          <button
-            onClick={() => handleNavigate('marketplace')}
-            className={`flex flex-col items-center gap-1 cursor-pointer transition-colors ${
-              view === 'marketplace' ? 'text-emerald-600' : 'text-slate-400 hover:text-slate-600'
-            }`}
-          >
-            <Store className="h-5 w-5" />
-            <span className="text-[10px] font-bold">Market</span>
-          </button>
-
-          <button
-            onClick={() => handleNavigate('creator')}
-            className={`flex flex-col items-center gap-1 cursor-pointer transition-colors ${
-              view === 'creator' ? 'text-emerald-600' : 'text-slate-400 hover:text-slate-600'
-            }`}
-          >
-            <Crown className="h-5 w-5" />
-            <span className="text-[10px] font-bold">Creator</span>
+            <Compass className="h-5 w-5" />
+            <span className="text-[10px] font-bold">Explore</span>
           </button>
 
           <button
             onClick={() => handleNavigate('chat')}
-            className={`flex flex-col items-center gap-1 cursor-pointer transition-colors relative ${
+            className={`flex flex-col items-center gap-0.5 cursor-pointer transition-colors px-2 py-1 relative ${
               view === 'chat' ? 'text-emerald-600' : 'text-slate-400 hover:text-slate-600'
             }`}
           >
@@ -208,15 +244,92 @@ const AppContent: React.FC = () => {
 
           <button
             onClick={() => handleNavigate('profile', user.id)}
-            className={`flex flex-col items-center gap-1 cursor-pointer transition-colors ${
+            className={`flex flex-col items-center gap-0.5 cursor-pointer transition-colors px-2 py-1 ${
               view === 'profile' && profileUserId === user.id ? 'text-emerald-600' : 'text-slate-400 hover:text-slate-600'
             }`}
           >
             <UserIcon className="h-5 w-5" />
             <span className="text-[10px] font-bold">Profile</span>
           </button>
+
+          <button
+            onClick={() => setMobileMenuOpen(true)}
+            aria-label="Open navigation menu"
+            className={`flex flex-col items-center gap-0.5 cursor-pointer transition-colors px-2 py-1 ${
+              mobileMenuOpen ? 'text-emerald-600' : 'text-slate-400 hover:text-slate-600'
+            }`}
+          >
+            <Menu className="h-5 w-5" />
+            <span className="text-[10px] font-bold">More</span>
+          </button>
         </nav>
       )}
+
+      {/* MOBILE FULL MENU DRAWER (exposes all 17 views on mobile) */}
+      <AnimatePresence>
+        {user && mobileMenuOpen && (
+          <div
+            onClick={() => setMobileMenuOpen(false)}
+            className="md:hidden fixed inset-0 z-50 flex justify-end bg-slate-900/50 backdrop-blur-sm"
+          >
+            <motion.div
+              onClick={(e) => e.stopPropagation()}
+              initial={{ x: '100%' }}
+              animate={{ x: 0 }}
+              exit={{ x: '100%' }}
+              transition={{ type: 'spring', damping: 28, stiffness: 300 }}
+              className="w-72 max-w-[85vw] h-full bg-white shadow-2xl p-4 pb-8 flex flex-col overflow-y-auto overscroll-contain"
+            >
+              <div className="flex items-center justify-between border-b border-slate-100 pb-3 mb-2 shrink-0">
+                <span className="text-sm font-bold text-slate-800">All Sections</span>
+                <button
+                  onClick={() => setMobileMenuOpen(false)}
+                  aria-label="Close navigation menu"
+                  className="p-2 rounded-xl text-slate-400 hover:text-slate-700 hover:bg-slate-100 cursor-pointer"
+                >
+                  <X className="h-5 w-5" />
+                </button>
+              </div>
+              <div className="flex flex-col gap-0.5">
+                {([
+                  { id: 'feed', label: 'Home', icon: Rss },
+                  { id: 'search', label: 'Search', icon: Search },
+                  { id: 'explore', label: 'Explore', icon: Compass },
+                  { id: 'recommendations', label: 'AI Discovery', icon: Sparkles },
+                  { id: 'business', label: 'Professional Hub', icon: BarChart2 },
+                  { id: 'live', label: 'Live Studio', icon: Radio },
+                  { id: 'reels', label: 'Reels', icon: Film },
+                  { id: 'creator', label: 'Creator Hub', icon: Crown },
+                  { id: 'chat', label: 'Messages', icon: MessageSquare },
+                  { id: 'calls', label: 'Calls', icon: Phone },
+                  { id: 'groups', label: 'Groups', icon: Users },
+                  { id: 'events', label: 'Events', icon: Calendar },
+                  { id: 'marketplace', label: 'Marketplace', icon: Store },
+                  { id: 'notifications', label: 'Notifications', icon: Bell },
+                  { id: 'saved', label: 'Saved Posts', icon: Heart },
+                  { id: 'profile', label: 'Profile', icon: UserIcon, targetId: user.id },
+                  { id: 'settings', label: 'Settings', icon: SettingsIcon },
+                ] as const).map((item) => {
+                  const Icon = item.icon;
+                  const isActive = view === item.id;
+                  return (
+                    <button
+                      key={item.id}
+                      onClick={() => handleNavigate(item.id, 'targetId' in item ? item.targetId : undefined)}
+                      className={`w-full flex items-center gap-3 px-3.5 py-2 rounded-xl text-xs font-semibold transition cursor-pointer ${
+                        isActive ? 'bg-emerald-50 text-emerald-700' : 'text-slate-600 hover:bg-slate-50'
+                      }`}
+                    >
+                      <Icon className={`h-4 w-4 ${isActive ? 'text-emerald-600' : 'text-slate-400'}`} />
+                      <span>{item.label}</span>
+                    </button>
+                  );
+                })}
+              </div>
+            </motion.div>
+          </div>
+        )}
+      </AnimatePresence>
 
     </div>
   );

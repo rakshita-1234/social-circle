@@ -5,19 +5,26 @@ import { AuthenticatedRequest } from '../middleware/authMiddleware.js';
 export const globalSearch = async (req: AuthenticatedRequest, res: Response) => {
   try {
     const query = (req.query.q || '').toString().trim().toLowerCase();
+    const tagQuery = query.replace(/^#+/, '');
     
     if (!query) {
       return res.status(200).json({
         users: [],
         posts: [],
-        hashtags: []
+        hashtags: [],
+        stories: [],
+        reels: [],
+        groups: [],
+        events: [],
+        marketplace: [],
+        creators: []
       });
     }
 
     // 1. Search Users (username or display name)
     const users = localDb.users.filter(u => 
-      u.username.toLowerCase().includes(query) || 
-      u.name.toLowerCase().includes(query)
+      u.username.toLowerCase().includes(tagQuery) || 
+      u.name.toLowerCase().includes(tagQuery)
     ).map(u => ({
       id: u.id,
       username: u.username,
@@ -35,9 +42,9 @@ export const globalSearch = async (req: AuthenticatedRequest, res: Response) => 
       p.content.toLowerCase().includes(query)
     );
 
-    // 3. Search Hashtags (matching text)
+    // 3. Search Hashtags (matching text, ignoring leading #)
     const hashtags = localDb.hashtags.filter(h => 
-      h.name.toLowerCase().includes(query)
+      h.name.toLowerCase().includes(tagQuery)
     ).sort((a, b) => b.count - a.count);
 
     // 4. Search Stories (matching by user's name or username)

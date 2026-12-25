@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import axios from 'axios';
 import { useAuth } from '../context/AuthContext';
 import { 
@@ -57,6 +57,7 @@ export const AuthModal: React.FC = () => {
   const [showConfirmPassword, setShowConfirmPassword] = useState(false);
   const [debugLink, setDebugLink] = useState<string | null>(null);
   const [toast, setToast] = useState<{ message: string; type: 'success' | 'error' } | null>(null);
+  const verifiedTokenRef = useRef<string | null>(null);
 
   // Trigger floating success toast
   const triggerToast = (message: string, type: 'success' | 'error' = 'success') => {
@@ -64,15 +65,15 @@ export const AuthModal: React.FC = () => {
     setTimeout(() => setToast(null), 4000);
   };
 
-  // Verify reset token on mount if present in URL
+  // Verify reset token on mount if present in URL (guarded against duplicate StrictMode calls)
   useEffect(() => {
-    if (token && mode === 'loading_verify') {
+    if (token && mode === 'loading_verify' && verifiedTokenRef.current !== token) {
+      verifiedTokenRef.current = token;
       axios.get(`/api/auth/reset-password/${token}`)
         .then(() => {
           setMode('reset');
         })
         .catch((err) => {
-          console.error('Token verification failed:', err);
           const isExpired = err.response?.data?.expired;
           if (isExpired) {
             setMode('expired');
@@ -86,8 +87,10 @@ export const AuthModal: React.FC = () => {
   // Clean URL path and route back to login
   const handleBackToLogin = () => {
     window.history.pushState({}, '', '/');
+    verifiedTokenRef.current = null;
     setToken(null);
     setError('');
+    setName('');
     setUsername('');
     setEmail('');
     setPassword('');
@@ -207,7 +210,7 @@ export const AuthModal: React.FC = () => {
                 <XCircle className="h-4 w-4" />
               </div>
             )}
-            <span className="text-xs font-semibold tracking-wide whitespace-nowrap">{toast.message}</span>
+            <span className="text-xs font-semibold tracking-wide">{toast.message}</span>
           </motion.div>
         )}
       </AnimatePresence>
@@ -304,25 +307,8 @@ export const AuthModal: React.FC = () => {
               </div>
               <h3 className="text-lg font-bold text-slate-800">Reset Link Sent!</h3>
               <p className="mt-2 text-xs text-slate-400 max-w-sm mx-auto leading-relaxed">
-                We've sent a secure password reset link to your email <strong className="text-slate-700">{email}</strong>. Please click the button inside the email to choose a new password.
+                If an account exists for <strong className="text-slate-700">{email}</strong>, a secure password reset link has been sent. Please check your inbox to choose a new password.
               </p>
-
-              {/* Development debug reset helper card if SMTP is not active */}
-              {debugLink && (
-                <div className="mt-6 p-4 rounded-2xl bg-amber-50 border border-amber-100 text-left">
-                  <span className="text-[10px] font-bold text-amber-800 uppercase tracking-wider block mb-1">Developer Sandbox Helper</span>
-                  <p className="text-[11px] text-amber-700 leading-normal mb-3">
-                    SMTP is not configured in this sandbox workspace. You can test the password reset workflow instantly using this link:
-                  </p>
-                  <a 
-                    href={debugLink} 
-                    className="flex items-center justify-center gap-1.5 w-full py-2 bg-amber-600 hover:bg-amber-700 text-white rounded-xl text-[11px] font-bold transition shadow-sm"
-                  >
-                    <span>Instant Password Reset Link</span>
-                    <ArrowRight className="h-3.5 w-3.5" />
-                  </a>
-                </div>
-              )}
 
               <button
                 onClick={handleBackToLogin}
@@ -360,7 +346,7 @@ export const AuthModal: React.FC = () => {
               {(mode === 'login' || mode === 'register') && (
                 <div className="flex mb-6 rounded-xl bg-slate-100 p-1">
                   <button
-                    onClick={() => { setMode('login'); setError(''); }}
+                    onClick={() => { setMode('login'); setError(''); setEmail(''); setUsername(''); }}
                     className={`flex-1 py-2 text-sm font-semibold rounded-lg transition-all cursor-pointer ${
                       mode === 'login' ? 'bg-white text-emerald-600 shadow-sm' : 'text-slate-500 hover:text-slate-900'
                     }`}
@@ -368,7 +354,7 @@ export const AuthModal: React.FC = () => {
                     Log In
                   </button>
                   <button
-                    onClick={() => { setMode('register'); setError(''); }}
+                    onClick={() => { setMode('register'); setError(''); setEmail(''); setUsername(''); }}
                     className={`flex-1 py-2 text-sm font-semibold rounded-lg transition-all cursor-pointer ${
                       mode === 'register' ? 'bg-white text-emerald-600 shadow-sm' : 'text-slate-500 hover:text-slate-900'
                     }`}
@@ -500,6 +486,7 @@ export const AuthModal: React.FC = () => {
                       />
                       <button
                         type="button"
+                        aria-label={showPassword ? 'Hide password' : 'Show password'}
                         onClick={() => setShowPassword(!showPassword)}
                         className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 cursor-pointer"
                       >
@@ -538,6 +525,7 @@ export const AuthModal: React.FC = () => {
                       />
                       <button
                         type="button"
+                        aria-label={showConfirmPassword ? 'Hide confirm password' : 'Show confirm password'}
                         onClick={() => setShowConfirmPassword(!showConfirmPassword)}
                         className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 cursor-pointer"
                       >
@@ -590,6 +578,7 @@ export const AuthModal: React.FC = () => {
                     <button
                       onClick={() => {
                         setUsername('alex_reed');
+                        setEmail('alex_reed');
                         setPassword('password123');
                         setError('');
                       }}
@@ -600,6 +589,7 @@ export const AuthModal: React.FC = () => {
                     <button
                       onClick={() => {
                         setUsername('clara_stone');
+                        setEmail('clara_stone');
                         setPassword('password123');
                         setError('');
                       }}
@@ -609,7 +599,7 @@ export const AuthModal: React.FC = () => {
                     </button>
                   </div>
                   <p className="mt-3 text-[10px] text-slate-400 leading-normal">
-                    Note: If guest profiles don't exist yet, simply toggle to **Create Account** to quickly provision them instantly!
+                    Note: If guest profiles don't exist yet, simply toggle to <strong>Create Account</strong> to quickly provision them instantly!
                   </p>
                 </div>
               )}

@@ -27,7 +27,11 @@ import {
 import { Message, ActiveChat, User } from '../types';
 import { motion, AnimatePresence } from 'motion/react';
 
-export const ChatWindow: React.FC = () => {
+interface ChatWindowProps {
+  initialUserId?: string;
+}
+
+export const ChatWindow: React.FC<ChatWindowProps> = ({ initialUserId }) => {
   const { user } = useAuth();
   const { startCall } = useCall();
   const { 
@@ -81,7 +85,6 @@ export const ChatWindow: React.FC = () => {
 
   // Refs for Scrolling and elements
   const messageContainerRef = useRef<HTMLDivElement>(null);
-  const messagesEndRef = useRef<HTMLDivElement>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const emojiPickerRef = useRef<HTMLDivElement>(null);
   const scrollHeightRef = useRef<number>(0);
@@ -174,10 +177,42 @@ export const ChatWindow: React.FC = () => {
     return () => clearTimeout(delayDebounceFn);
   }, [searchChatsQuery]);
 
-  // Initial fetch on mount
+  // Initial fetch on mount and when navigated from a profile with initialUserId
   useEffect(() => {
-    fetchChats();
-  }, []);
+    fetchChats(initialUserId);
+    if (initialUserId) {
+      axios.get(`/api/users/profile/${initialUserId}`)
+        .then((res) => {
+          const target = res.data?.user;
+          if (!target) return;
+          setSelectedChat((prev) => {
+            if (prev?.userId === target.id) return prev;
+            return {
+              userId: target.id,
+              username: target.username,
+              name: target.name,
+              avatarUrl: target.avatarUrl,
+              bio: target.bio,
+              lastMessage: null,
+              unseenCount: 0
+            };
+          });
+          setChats((prev) => {
+            if (prev.some((c) => c.userId === target.id)) return prev;
+            return [{
+              userId: target.id,
+              username: target.username,
+              name: target.name,
+              avatarUrl: target.avatarUrl,
+              bio: target.bio,
+              lastMessage: null,
+              unseenCount: 0
+            }, ...prev];
+          });
+        })
+        .catch(() => {});
+    }
+  }, [initialUserId]);
 
   // Sync messaging views on selectedChat changes
   useEffect(() => {
@@ -195,23 +230,23 @@ export const ChatWindow: React.FC = () => {
   // Infinite Scroll Hook Handler
   const handleScroll = (e: React.UIEvent<HTMLDivElement>) => {
     const target = e.currentTarget;
-    // When scroll reaches 30px or less from the top, trigger page load
-    if (target.scrollTop <= 30 && hasMore && !loadingMore && !loadingMessages) {
+    // In flex-col-reverse, scrollTop is 0 at the bottom and negative toward older messages at the top
+    const distanceFromTop = target.scrollHeight - target.clientHeight - Math.abs(target.scrollTop);
+    if (distanceFromTop <= 30 && hasMore && !loadingMore && !loadingMessages) {
       fetchMessages(selectedChat!.userId, page + 1, true, searchMessagesQuery);
     }
   };
 
-  // Maintain scroll position when messages prepend or change
+  // Maintain scroll position inside the message container ONLY (never scroll the whole page)
   useEffect(() => {
-    if (messageContainerRef.current) {
-      if (isPrepending) {
-        const container = messageContainerRef.current;
-        container.scrollTop = container.scrollHeight - scrollHeightRef.current;
-        setIsPrepending(false);
-      } else {
-        // Scroll to bottom on initial message load or new message
-        messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
-      }
+    const container = messageContainerRef.current;
+    if (!container) return;
+    if (isPrepending) {
+      // Preserve visual position after older messages load above
+      setIsPrepending(false);
+    } else {
+      // In flex-col-reverse, scrollTop = 0 is the exact bottom of the newest message with no blank space
+      container.scrollTo({ top: 0, behavior: 'smooth' });
     }
   }, [messages]);
 
@@ -437,11 +472,11 @@ export const ChatWindow: React.FC = () => {
   const sharedImages = messages.filter(m => m.imageUrl).map(m => m.imageUrl!);
 
   return (
-    <div className="flex bg-white dark:bg-slate-900 rounded-3xl border border-slate-100 dark:border-slate-800 shadow-xl h-[calc(100vh-140px)] overflow-hidden transition-all duration-300 relative">
+    <div className="flex bg-white dark:bg-slate-900 rounded-3xl border border-slate-100 dark:border-slate-800 shadow-xl h-[calc(100vh-176px)] md:h-[calc(100vh-112px)] overflow-hidden transition-all duration-300 relative">
       
       {/* COLUMN 1: Conversations List (Left) */}
-      <div className={`w-full md:w-[320px] lg:w-[360px] border-r border-slate-100 dark:border-slate-800 flex flex-col h-full bg-slate-50/50 dark:bg-slate-950/40 shrink-0 transition-all duration-300 ${
-        mobileActiveView === 'chat' ? 'max-md:hidden' : 'block'
+      <div className={`w-full lg:w-[280px] xl:w-[320px] border-r border-slate-100 dark:border-slate-800 flex flex-col h-full bg-slate-50/50 dark:bg-slate-950/40 shrink-0 transition-all duration-300 ${
+        mobileActiveView === 'chat' ? 'max-lg:hidden' : 'block'
       }`}>
         
         {/* Header Title */}
@@ -452,7 +487,7 @@ export const ChatWindow: React.FC = () => {
             </div>
             <h1 className="text-base font-extrabold text-slate-800 dark:text-slate-100 tracking-tight">Messages</h1>
           </div>
-          <span className="text-[10px] bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-400 font-bold px-2 py-0.5 rounded-full">
+          <span className="text-[10px] bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-400 font-bold px-2.5 py-0.5 rounded-full whitespace-nowrap shrink-0">
             {chats.reduce((acc, c) => acc + c.unseenCount, 0)} unread
           </span>
         </div>
@@ -479,14 +514,14 @@ export const ChatWindow: React.FC = () => {
               placeholder="New chat: Type username..."
               value={userQuery}
               onChange={(e) => setUserQuery(e.target.value)}
-              className="w-full bg-slate-50 dark:bg-slate-800/50 pl-3 pr-8 py-1.5 rounded-xl text-[11px] text-slate-900 dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-500 border border-slate-100 dark:border-slate-800 focus:outline-none focus:border-emerald-500 transition-all font-medium"
+              className="w-full bg-slate-50 dark:bg-slate-800/50 pl-3 pr-16 py-2 rounded-xl text-[11px] text-slate-900 dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-500 border border-slate-100 dark:border-slate-800 focus:outline-none focus:border-emerald-500 transition-all font-medium"
             />
             {userQuery.trim() ? (
-              <button onClick={() => setUserQuery('')} className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600">
-                <X className="h-3 w-3" />
+              <button onClick={() => setUserQuery('')} aria-label="Clear search" className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 p-1">
+                <X className="h-3.5 w-3.5" />
               </button>
             ) : (
-              <span className="absolute right-3 top-1/2 -translate-y-1/2 text-[10px] font-bold text-slate-400 uppercase tracking-widest pointer-events-none">Start</span>
+              <span className="absolute right-3 top-1/2 -translate-y-1/2 text-[10px] font-bold text-slate-400 uppercase tracking-widest pointer-events-none whitespace-nowrap">Start</span>
             )}
 
             {/* searched user dropdown results overlay */}
@@ -525,7 +560,7 @@ export const ChatWindow: React.FC = () => {
         </div>
 
         {/* Conversation Stream list items */}
-        <div className="flex-1 overflow-y-auto divide-y divide-slate-100/50 dark:divide-slate-800/30">
+        <div className="flex-1 overflow-y-auto overscroll-contain divide-y divide-slate-100/50 dark:divide-slate-800/30">
           {loadingChats ? (
             <div className="flex flex-col gap-3 p-4">
               {[1, 2, 3, 4].map(n => (
@@ -552,7 +587,7 @@ export const ChatWindow: React.FC = () => {
               return (
                 <div
                   key={chat.userId}
-                  onClick={() => setSelectedChat(chat)}
+                  onClick={() => { setSelectedChat(chat); setMobileActiveView('chat'); }}
                   className={`flex items-start gap-3.5 px-4.5 py-4 cursor-pointer hover:bg-slate-100/40 dark:hover:bg-slate-800/25 transition-all duration-200 relative ${
                     isSelected ? 'bg-white dark:bg-slate-800/10 border-l-4 border-emerald-500' : ''
                   }`}
@@ -607,8 +642,8 @@ export const ChatWindow: React.FC = () => {
       </div>
 
       {/* COLUMN 2: Selected Chat Box (Center) */}
-      <div className={`flex-1 flex flex-col h-full bg-white dark:bg-slate-900 transition-all duration-300 ${
-        mobileActiveView === 'list' ? 'max-md:hidden' : 'block'
+      <div className={`flex-1 min-w-0 flex flex-col h-full bg-white dark:bg-slate-900 transition-all duration-300 ${
+        mobileActiveView === 'list' ? 'max-lg:hidden' : 'block'
       }`}>
         {selectedChat ? (
           <>
@@ -619,7 +654,8 @@ export const ChatWindow: React.FC = () => {
               <div className="flex items-center gap-3.5 min-w-0">
                 <button 
                   onClick={() => setMobileActiveView('list')}
-                  className="p-1.5 rounded-full hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-500 md:hidden cursor-pointer shrink-0"
+                  aria-label="Back to conversations"
+                  className="p-2 rounded-full hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-500 lg:hidden cursor-pointer shrink-0 flex items-center justify-center"
                 >
                   <ChevronLeft className="h-5 w-5" />
                 </button>
@@ -725,9 +761,8 @@ export const ChatWindow: React.FC = () => {
             <div 
               ref={messageContainerRef}
               onScroll={handleScroll}
-              className="flex-1 overflow-y-auto p-6 space-y-4 bg-slate-50/50 dark:bg-slate-950/20 flex flex-col-reverse"
+              className="flex-1 min-h-0 overflow-y-auto overscroll-contain p-5 gap-4 bg-slate-50/50 dark:bg-slate-950/20 flex flex-col-reverse"
             >
-              <div ref={messagesEndRef} />
 
               {/* Other User typing indicator bubble */}
               {otherUserTyping && (
@@ -956,7 +991,7 @@ export const ChatWindow: React.FC = () => {
                   placeholder="Message..."
                   value={text}
                   onChange={(e) => setText(e.target.value)}
-                  className="flex-1 bg-slate-100 dark:bg-slate-800 border border-transparent px-4 py-2 rounded-xl text-xs text-slate-800 dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-500 focus:outline-none focus:bg-white dark:focus:bg-slate-900 focus:ring-2 focus:ring-emerald-500/15 border-transparent transition-all duration-150"
+                  className="flex-1 min-w-0 bg-slate-100 dark:bg-slate-800 border border-transparent px-4 py-2 rounded-xl text-xs text-slate-800 dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-500 focus:outline-none focus:bg-white dark:focus:bg-slate-900 focus:ring-2 focus:ring-emerald-500/15 border-transparent transition-all duration-150"
                 />
 
                 {/* Submit button */}

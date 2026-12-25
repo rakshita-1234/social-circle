@@ -8,6 +8,7 @@ export interface INotification extends Document {
   senderAvatar: string;
   type: 'like' | 'comment' | 'follow' | 'mention';
   postId?: string;
+  message?: string;
   isRead: boolean;
   createdAt: Date;
 }
@@ -21,6 +22,7 @@ const NotificationSchema: Schema = new Schema(
     senderAvatar: { type: String, required: true },
     type: { type: String, required: true, enum: ['like', 'comment', 'follow', 'mention'] },
     postId: { type: String, index: true },
+    message: { type: String },
     isRead: { type: Boolean, default: false },
   },
   {

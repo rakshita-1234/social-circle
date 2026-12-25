@@ -182,7 +182,8 @@ export const LiveStreamingView: React.FC = () => {
     };
 
     const handleComment = (comment: any) => {
-      setComments(prev => [...prev, comment]);
+      if (!comment) return;
+      setComments(prev => (prev.some(c => c.id === comment.id) ? prev : [...prev, comment]));
     };
 
     const handleReaction = (data: { emoji: string }) => {
@@ -263,8 +264,10 @@ export const LiveStreamingView: React.FC = () => {
       triggerFloatReaction(data.emoji);
     };
 
-    const handleMessage = (data: { message: any }) => {
-      setComments(prev => [...prev, data.message]);
+    const handleMessage = (data: any) => {
+      const msg = data?.message ?? data;
+      if (!msg) return;
+      setComments(prev => (prev.some(c => c.id === msg.id) ? prev : [...prev, msg]));
     };
 
     socket.on('audio_participant_joined', handleAudioParticipantJoined);
@@ -382,28 +385,29 @@ export const LiveStreamingView: React.FC = () => {
     if (activeStream) {
       try {
         const res = await axios.post(`/api/creator/streams/${activeStream.id}/comments`, payload);
+        const createdComment = res.data.comment;
         if (socket) {
-          socket.emit('live_stream:send_message', { streamId: activeStream.id, comment: res.data.comment });
+          socket.emit('live_stream:send_message', { streamId: activeStream.id, comment: createdComment });
         }
-        setComments(prev => [...prev, res.data.comment]);
+        setComments(prev => (prev.some(c => c.id === createdComment.id) ? prev : [...prev, createdComment]));
       } catch (err) {
         console.error('Failed to post live comment:', err);
       }
     } else if (activeAudioRoom) {
       try {
         const res = await axios.post(`/api/creator/rooms/${activeAudioRoom.id}/comments`, payload);
-        const chatMsg = {
+        const chatMsg = res.data.message || {
           id: Math.random().toString(),
           userId: user?.id,
           username: user?.username,
           userAvatar: user?.avatarUrl,
-          content: commentInput,
+          content: payload.content,
           createdAt: new Date().toISOString()
         };
         if (socket) {
           socket.emit('audio_room:send_message', { roomId: activeAudioRoom.id, message: chatMsg });
         }
-        setComments(prev => [...prev, chatMsg as any]);
+        setComments(prev => (prev.some(c => c.id === chatMsg.id) ? prev : [...prev, chatMsg as any]));
       } catch (err) {
         console.error('Failed to post room comment:', err);
       }
@@ -583,12 +587,14 @@ export const LiveStreamingView: React.FC = () => {
             <div className="p-4 bg-slate-950/90 border border-slate-800 rounded-2xl flex flex-wrap items-center justify-between gap-4 z-20">
               <div className="flex items-center gap-3">
                 <button
+                  aria-label={cameraOn ? 'Turn camera off' : 'Turn camera on'}
                   onClick={() => setCameraOn(!cameraOn)}
                   className={`p-3 rounded-xl transition cursor-pointer ${cameraOn ? 'bg-emerald-600 text-white' : 'bg-slate-800 text-slate-400'}`}
                 >
                   <Camera className="h-5 w-5" />
                 </button>
                 <button
+                  aria-label={micOn ? 'Mute microphone' : 'Unmute microphone'}
                   onClick={() => setMicOn(!micOn)}
                   className={`p-3 rounded-xl transition cursor-pointer ${micOn ? 'bg-emerald-600 text-white' : 'bg-slate-800 text-slate-400'}`}
                 >
@@ -696,12 +702,12 @@ export const LiveStreamingView: React.FC = () => {
             </div>
 
             {/* Floating Action / Reactions drawer */}
-            <div className="p-3 border-t border-slate-900 bg-slate-900/20 flex gap-2 overflow-x-auto">
+            <div className="p-3 border-t border-slate-900 bg-slate-900/20 flex flex-wrap justify-between gap-1">
               {['❤️', '🔥', '😂', '😮', '👑', '💯'].map((emoji) => (
                 <button
                   key={emoji}
                   onClick={() => sendLocalReaction(emoji)}
-                  className="px-2.5 py-1.5 bg-slate-900 hover:bg-slate-850 rounded-lg text-lg transition shrink-0 cursor-pointer"
+                  className="px-2 py-1.5 bg-slate-900 hover:bg-slate-800 rounded-lg text-base transition shrink-0 cursor-pointer"
                 >
                   {emoji}
                 </button>
@@ -719,6 +725,7 @@ export const LiveStreamingView: React.FC = () => {
               />
               <button
                 type="submit"
+                aria-label="Send live chat message"
                 className="p-2 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl transition cursor-pointer"
               >
                 <Send className="h-4 w-4" />
@@ -863,12 +870,21 @@ export const LiveStreamingView: React.FC = () => {
 
               {activeAudioRoom.hostId !== user?.id && (
                 <button
-                  onClick={() => {
-                    alert('You have raised your hand. Host will receive speaker stage invitation request.');
+                  onClick={async () => {
+                    if (!user) return;
+                    const isRaised = (activeAudioRoom.raisedHands || []).includes(user.id);
+                    try {
+                      await axios.post(`/api/creator/rooms/${activeAudioRoom.id}/raise-hand`, { raised: !isRaised });
+                      if (socket) {
+                        socket.emit('audio_room:raise_hand', { roomId: activeAudioRoom.id, userId: user.id, raised: !isRaised });
+                      }
+                    } catch (err) {
+                      console.error('Failed to toggle raise hand:', err);
+                    }
                   }}
-                  className="px-4 py-2.5 bg-slate-800 hover:bg-slate-750 text-indigo-400 border border-indigo-500/10 text-xs font-bold rounded-xl transition cursor-pointer"
+                  className="px-4 py-2.5 bg-slate-800 hover:bg-slate-700 text-indigo-400 border border-indigo-500/10 text-xs font-bold rounded-xl transition cursor-pointer"
                 >
-                  ✋ Raise Hand
+                  ✋ {(activeAudioRoom.raisedHands || []).includes(user?.id || '') ? 'Lower Hand' : 'Raise Hand'}
                 </button>
               )}
 
@@ -1111,6 +1127,7 @@ export const LiveStreamingView: React.FC = () => {
             className="bg-white rounded-3xl p-6 md:p-8 max-w-md w-full shadow-2xl relative"
           >
             <button
+              aria-label="Close live stream modal"
               onClick={() => setShowStreamModal(false)}
               className="absolute top-5 right-5 text-slate-400 hover:text-slate-600 transition cursor-pointer"
             >
@@ -1202,6 +1219,7 @@ export const LiveStreamingView: React.FC = () => {
             className="bg-white rounded-3xl p-6 md:p-8 max-w-sm w-full shadow-2xl relative"
           >
             <button
+              aria-label="Close audio room modal"
               onClick={() => setShowAudioModal(false)}
               className="absolute top-5 right-5 text-slate-400 hover:text-slate-600 transition cursor-pointer"
             >

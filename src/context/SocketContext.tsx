@@ -1,7 +1,23 @@
 import React, { createContext, useContext, useState, useEffect, useRef } from 'react';
 import { io, Socket } from 'socket.io-client';
 import { useAuth } from './AuthContext';
-import { Message } from '../types';
+import { Message, Notification } from '../types';
+
+export interface ActivityEvent {
+  type: string;
+  [key: string]: any;
+}
+
+export interface NotificationsReadEvent {
+  notificationId?: string;
+  all?: boolean;
+}
+
+export const emitLocalActivity = (event: string, payload: any) => {
+  if (typeof window !== 'undefined') {
+    window.dispatchEvent(new CustomEvent('sc:activity', { detail: { event, payload } }));
+  }
+};
 
 interface SocketContextType {
   socket: Socket | null;
@@ -14,6 +30,9 @@ interface SocketContextType {
   registerMessageListener: (callback: (msg: Message) => void) => () => void;
   registerSeenListener: (callback: (data: { receiverId: string }) => void) => () => void;
   registerDeliveryListener: (callback: (data: { messageId: string; receiverId: string }) => void) => () => void;
+  registerActivityListener: (callback: (data: ActivityEvent) => void) => () => void;
+  registerNotificationListener: (callback: (notif: Notification) => void) => () => void;
+  registerNotificationsReadListener: (callback: (data: NotificationsReadEvent) => void) => () => void;
 }
 
 const SocketContext = createContext<SocketContextType | undefined>(undefined);
@@ -27,6 +46,26 @@ export const SocketProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   const messageListenersRef = useRef<((msg: Message) => void)[]>([]);
   const seenListenersRef = useRef<((data: { receiverId: string }) => void)[]>([]);
   const deliveryListenersRef = useRef<((data: { messageId: string; receiverId: string }) => void)[]>([]);
+  const activityListenersRef = useRef<((data: ActivityEvent) => void)[]>([]);
+  const notificationListenersRef = useRef<((notif: Notification) => void)[]>([]);
+  const notificationsReadListenersRef = useRef<((data: NotificationsReadEvent) => void)[]>([]);
+
+  // Same-tab fallback event bus so sibling components stay synchronized immediately
+  useEffect(() => {
+    const onLocalEvent = (e: Event) => {
+      const detail = (e as CustomEvent).detail;
+      if (!detail) return;
+      if (detail.event === 'activity_update') {
+        activityListenersRef.current.forEach((l) => l(detail.payload));
+      } else if (detail.event === 'notification_new') {
+        notificationListenersRef.current.forEach((l) => l(detail.payload));
+      } else if (detail.event === 'notifications_read') {
+        notificationsReadListenersRef.current.forEach((l) => l(detail.payload));
+      }
+    };
+    window.addEventListener('sc:activity', onLocalEvent);
+    return () => window.removeEventListener('sc:activity', onLocalEvent);
+  }, []);
 
   // Keep track of processed message IDs to maintain idempotency
   const processedMessageIds = useRef<Set<string>>(new Set());
@@ -128,6 +167,20 @@ export const SocketProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         deliveryListenersRef.current.forEach((listener) => listener(data));
       });
 
+      // Global live social activity updates
+      newSocket.on('activity_update', (data: ActivityEvent) => {
+        activityListenersRef.current.forEach((listener) => listener(data));
+      });
+
+      // Real-time notifications & read sync
+      newSocket.on('notification_new', (notif: Notification) => {
+        notificationListenersRef.current.forEach((listener) => listener(notif));
+      });
+
+      newSocket.on('notifications_read', (data: NotificationsReadEvent) => {
+        notificationsReadListenersRef.current.forEach((listener) => listener(data));
+      });
+
       setSocket(newSocket);
     };
 
@@ -215,6 +268,27 @@ export const SocketProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     };
   };
 
+  const registerActivityListener = (callback: (data: ActivityEvent) => void) => {
+    activityListenersRef.current.push(callback);
+    return () => {
+      activityListenersRef.current = activityListenersRef.current.filter(l => l !== callback);
+    };
+  };
+
+  const registerNotificationListener = (callback: (notif: Notification) => void) => {
+    notificationListenersRef.current.push(callback);
+    return () => {
+      notificationListenersRef.current = notificationListenersRef.current.filter(l => l !== callback);
+    };
+  };
+
+  const registerNotificationsReadListener = (callback: (data: NotificationsReadEvent) => void) => {
+    notificationsReadListenersRef.current.push(callback);
+    return () => {
+      notificationsReadListenersRef.current = notificationsReadListenersRef.current.filter(l => l !== callback);
+    };
+  };
+
   return (
     <SocketContext.Provider value={{
       socket,
@@ -226,7 +300,10 @@ export const SocketProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       sendSeenNotification,
       registerMessageListener,
       registerSeenListener,
-      registerDeliveryListener
+      registerDeliveryListener,
+      registerActivityListener,
+      registerNotificationListener,
+      registerNotificationsReadListener
     }}>
       {children}
     </SocketContext.Provider>

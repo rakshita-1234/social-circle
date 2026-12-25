@@ -32,7 +32,6 @@ export const createListing = async (req: AuthenticatedRequest, res: Response): P
     if (isConnectedToMongo) {
       const dbProduct = new MarketplaceProduct(productData);
       await dbProduct.save();
-      productData.id = dbProduct._id.toString();
     }
 
     localDb.marketplaceProducts.push(productData);

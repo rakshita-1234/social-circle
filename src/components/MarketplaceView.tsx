@@ -65,21 +65,23 @@ export const MarketplaceView: React.FC = () => {
     setTimeout(() => setToast(null), 3000);
   };
 
-  const fetchListings = async () => {
+  const fetchListings = async (syncSelected = true) => {
     try {
       setLoading(true);
-      let query = `/api/marketplace?search=${searchQuery}`;
+      let query = `/api/marketplace?search=${encodeURIComponent(searchQuery)}`;
       if (selectedCategory) query += `&category=${encodeURIComponent(selectedCategory)}`;
-      if (minPrice) query += `&minPrice=${minPrice}`;
-      if (maxPrice) query += `&maxPrice=${maxPrice}`;
+      if (minPrice) query += `&minPrice=${encodeURIComponent(minPrice)}`;
+      if (maxPrice) query += `&maxPrice=${encodeURIComponent(maxPrice)}`;
       if (locationFilter) query += `&location=${encodeURIComponent(locationFilter)}`;
 
       const res = await axios.get(query);
       setProducts(res.data.products || []);
 
-      if (selectedProduct) {
-        const updated = (res.data.products || []).find((p: MarketplaceProduct) => p.id === selectedProduct.id);
-        if (updated) setSelectedProduct(updated);
+      if (syncSelected) {
+        setSelectedProduct((prev) => {
+          if (!prev) return null;
+          return (res.data.products || []).find((p: MarketplaceProduct) => p.id === prev.id) || prev;
+        });
       }
     } catch (err) {
       console.error('Failed to load listings:', err);
@@ -102,7 +104,7 @@ export const MarketplaceView: React.FC = () => {
         price: Number(newPrice),
         category: newCategory,
         location: newLocation,
-        images: newImages.length > 0 ? newImages : ['https://images.unsplash.com/photo-1546213290-e1b761531b2b?q=80&w=300&auto=format&fit=crop']
+        images: newImages.length > 0 ? newImages : ['https://images.unsplash.com/photo-1505740420928-5e560c06d30e?auto=format&fit=crop&w=600&q=80']
       });
       showToast('Listing published successfully!');
       setShowCreateModal(false);
@@ -155,7 +157,7 @@ export const MarketplaceView: React.FC = () => {
       await axios.post(`/api/marketplace/${selectedProduct.id}/contact`, {
         message: inquiryText
       });
-      showToast('Inquiry message sent! Checking your inbox...');
+      showToast('Inquiry message sent! Check your inbox for their reply.');
       setInquiryText('');
       fetchListings();
     } catch (err: any) {
@@ -197,7 +199,7 @@ export const MarketplaceView: React.FC = () => {
             initial={{ opacity: 0, y: -20 }}
             animate={{ opacity: 1, y: 0 }}
             exit={{ opacity: 0, y: -20 }}
-            className={`fixed top-4 right-4 z-50 px-4 py-3 rounded-xl shadow-lg border text-xs font-bold flex items-center gap-2 ${
+            className={`fixed bottom-5 right-5 z-50 px-4 py-3 rounded-xl shadow-lg border text-xs font-bold flex items-center gap-2 ${
               toast.type === 'success' 
                 ? 'bg-emerald-50 text-emerald-800 border-emerald-100' 
                 : 'bg-rose-50 text-rose-800 border-rose-100'
@@ -231,7 +233,7 @@ export const MarketplaceView: React.FC = () => {
           </div>
 
           {/* Tab Filter buttons */}
-          <div className="flex gap-2 border-b border-slate-100 pb-3 mb-5 overflow-x-auto">
+          <div className="flex flex-wrap gap-2 border-b border-slate-100 pb-3 mb-5">
             {['all', 'saved', 'my'].map((tab) => (
               <button
                 key={tab}
@@ -239,7 +241,7 @@ export const MarketplaceView: React.FC = () => {
                   setActiveTab(tab as any);
                   handleClearFilters();
                 }}
-                className={`px-4 py-1.5 rounded-xl text-xs font-bold transition whitespace-nowrap capitalize ${
+                className={`px-3 sm:px-4 py-2 sm:py-1.5 rounded-xl text-xs font-bold transition whitespace-nowrap capitalize ${
                   activeTab === tab ? 'bg-emerald-50 text-emerald-700 shadow-sm border border-emerald-100' : 'text-slate-400 hover:text-slate-600'
                 }`}
               >
@@ -249,15 +251,15 @@ export const MarketplaceView: React.FC = () => {
           </div>
 
           {/* Advanced Filters */}
-          <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-5 gap-3 bg-slate-50 p-4 rounded-2xl border border-slate-100 mb-6">
-            <div className="relative md:col-span-2">
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 bg-slate-50 p-4 rounded-2xl border border-slate-100 mb-6">
+            <div className="relative">
               <Search className="absolute left-3 top-2.5 h-4 w-4 text-slate-400" />
               <input
                 type="text"
-                placeholder="Search items for sale..."
+                placeholder="Search items..."
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
-                className="w-full bg-white border border-slate-250/60 rounded-xl py-2 pl-9 pr-4 text-xs font-medium text-slate-700 focus:outline-none"
+                className="w-full bg-white border border-slate-200 rounded-xl py-2 pl-9 pr-3 text-xs font-medium text-slate-700 focus:outline-none"
               />
             </div>
 
@@ -265,9 +267,9 @@ export const MarketplaceView: React.FC = () => {
               <select
                 value={selectedCategory}
                 onChange={(e) => setSelectedCategory(e.target.value)}
-                className="w-full bg-white border border-slate-250/60 rounded-xl py-2 px-3 text-xs font-bold text-slate-700 focus:outline-none"
+                className="w-full bg-white border border-slate-200 rounded-xl py-2 px-3 text-xs font-bold text-slate-700 focus:outline-none"
               >
-                <option value="">Categories (All)</option>
+                <option value="">All Categories</option>
                 {CATEGORIES.map(cat => <option key={cat} value={cat}>{cat}</option>)}
               </select>
             </div>
@@ -278,14 +280,14 @@ export const MarketplaceView: React.FC = () => {
                 placeholder="Min $"
                 value={minPrice}
                 onChange={(e) => setMinPrice(e.target.value)}
-                className="w-1/2 bg-white border border-slate-250/60 rounded-xl py-2 px-3 text-xs text-center text-slate-700 focus:outline-none"
+                className="w-1/2 min-w-0 bg-white border border-slate-200 rounded-xl py-2 px-2 text-xs text-center text-slate-700 focus:outline-none"
               />
               <input
                 type="number"
                 placeholder="Max $"
                 value={maxPrice}
                 onChange={(e) => setMaxPrice(e.target.value)}
-                className="w-1/2 bg-white border border-slate-250/60 rounded-xl py-2 px-3 text-xs text-center text-slate-700 focus:outline-none"
+                className="w-1/2 min-w-0 bg-white border border-slate-200 rounded-xl py-2 px-2 text-xs text-center text-slate-700 focus:outline-none"
               />
             </div>
 
@@ -296,7 +298,7 @@ export const MarketplaceView: React.FC = () => {
                 placeholder="Location..."
                 value={locationFilter}
                 onChange={(e) => setLocationFilter(e.target.value)}
-                className="w-full bg-white border border-slate-250/60 rounded-xl py-2 pl-9 pr-4 text-xs font-medium text-slate-700 focus:outline-none"
+                className="w-full bg-white border border-slate-200 rounded-xl py-2 pl-9 pr-3 text-xs font-medium text-slate-700 focus:outline-none"
               />
             </div>
           </div>
@@ -342,6 +344,7 @@ export const MarketplaceView: React.FC = () => {
 
                       {/* Bookmark button */}
                       <button
+                        aria-label={isSaved ? 'Remove bookmark' : 'Save listing'}
                         onClick={() => handleToggleSave(product)}
                         className={`absolute top-2 right-2 p-1.5 rounded-full backdrop-blur-sm border transition shadow-sm ${
                           isSaved 
@@ -377,6 +380,7 @@ export const MarketplaceView: React.FC = () => {
 
                       <div className="border-t border-slate-100/70 pt-2.5 mt-3 flex justify-between items-center">
                         <button
+                          aria-label="Share listing"
                           onClick={() => generateShareLink(product)}
                           className="p-1 hover:bg-slate-150 rounded-lg text-slate-400 hover:text-slate-600 transition"
                         >
@@ -407,7 +411,7 @@ export const MarketplaceView: React.FC = () => {
           <button
             onClick={() => {
               setSelectedProduct(null);
-              fetchListings();
+              fetchListings(false);
             }}
             className="flex items-center gap-1.5 text-xs font-bold text-slate-500 hover:text-slate-800 mb-4 transition cursor-pointer"
           >
@@ -557,7 +561,7 @@ export const MarketplaceView: React.FC = () => {
                   </div>
                 ) : (
                   <div className="p-3 bg-slate-50 border border-slate-100 text-center rounded-xl text-xs font-bold text-slate-500">
-                    This is your listing listing profile.
+                    This is your listing.
                   </div>
                 )}
               </div>
@@ -583,6 +587,7 @@ export const MarketplaceView: React.FC = () => {
                   List a New Item for Sale
                 </h3>
                 <button 
+                  aria-label="Close modal"
                   onClick={() => setShowCreateModal(false)}
                   className="p-1 hover:bg-slate-200 rounded-lg transition text-slate-400"
                 >

@@ -6,6 +6,17 @@ import { getAllowedOrigins } from './app.js';
 // Memory store of active socket connections: userId -> socketId
 export const activeConnections = new Map<string, string>();
 
+let ioInstance: SocketIOServer | null = null;
+
+export function emitActivity(event: string, payload: any, targetUserId?: string) {
+  if (!ioInstance) return;
+  if (targetUserId) {
+    ioInstance.to(targetUserId).emit(event, payload);
+  } else {
+    ioInstance.emit(event, payload);
+  }
+}
+
 export function setupSocketIO(server: HTTPServer) {
   const allowedOrigins = getAllowedOrigins();
   const io = new SocketIOServer(server, {
@@ -15,6 +26,7 @@ export function setupSocketIO(server: HTTPServer) {
       ...(allowedOrigins ? { credentials: true } : {}),
     }
   });
+  ioInstance = io;
 
   io.on('connection', (socket) => {
     // console.log('Socket connected:', socket.id);

@@ -9,11 +9,11 @@ import {
 
 interface AIRecommendationsViewProps {
   onNavigateToProfile: (userId: string) => void;
-  onNavigateToView: (view: any) => void;
+  onNavigateToView: (view: any, targetId?: string) => void;
 }
 
 export const AIRecommendationsView: React.FC<AIRecommendationsViewProps> = ({ onNavigateToProfile, onNavigateToView }) => {
-  const { user, fetchCurrentUser } = useAuth();
+  const { user, refreshUser } = useAuth();
   
   // Recommendations States
   const [loading, setLoading] = useState(true);
@@ -65,15 +65,9 @@ export const AIRecommendationsView: React.FC<AIRecommendationsViewProps> = ({ on
 
   const handleFollowToggle = async (targetUserId: string) => {
     try {
-      const isFollowing = followingMap[targetUserId];
-      if (isFollowing) {
-        await axios.post(`/api/users/${targetUserId}/unfollow`);
-        setFollowingMap(prev => ({ ...prev, [targetUserId]: false }));
-      } else {
-        await axios.post(`/api/users/${targetUserId}/follow`);
-        setFollowingMap(prev => ({ ...prev, [targetUserId]: true }));
-      }
-      fetchCurrentUser();
+      const res = await axios.post(`/api/users/follow/${targetUserId}`);
+      setFollowingMap(prev => ({ ...prev, [targetUserId]: res.data.isFollowing }));
+      refreshUser();
     } catch (err) {
       console.error('Failed to toggle follow:', err);
     }
@@ -128,15 +122,15 @@ export const AIRecommendationsView: React.FC<AIRecommendationsViewProps> = ({ on
                   Recommended for You
                 </h3>
                 
-                <div className="flex gap-4 overflow-x-auto pb-2 no-scrollbar">
+                <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-3">
                   {[...data.recommendedCreators, ...data.recommendedFriends].map((item) => (
                     <div
                       key={item.id}
-                      className="bg-slate-50 border border-slate-100 rounded-2xl p-4 flex flex-col items-center text-center shrink-0 w-36 hover:border-emerald-500/30 transition group relative"
+                      className="bg-slate-50 border border-slate-100 rounded-2xl p-3 sm:p-4 flex flex-col items-center text-center min-w-0 hover:border-emerald-500/30 transition group relative"
                     >
                       {/* Score indicator badge */}
                       <span className="absolute top-2 right-2 text-[8px] font-extrabold px-1.5 py-0.5 bg-emerald-500 text-white rounded">
-                        {90 + Math.floor(Math.random() * 9)}%
+                        Score {item.score ?? 0}
                       </span>
 
                       <img
@@ -156,7 +150,7 @@ export const AIRecommendationsView: React.FC<AIRecommendationsViewProps> = ({ on
 
                       <button
                         onClick={() => handleFollowToggle(item.id)}
-                        className={`mt-3 w-full py-1 rounded-lg text-[9px] font-bold uppercase tracking-wider cursor-pointer transition ${
+                        className={`mt-3 w-full py-2 sm:py-1.5 rounded-lg text-[10px] font-bold uppercase tracking-wider cursor-pointer transition ${
                           followingMap[item.id]
                             ? 'bg-slate-200 text-slate-600'
                             : 'bg-emerald-600 hover:bg-emerald-700 text-white'
@@ -190,7 +184,7 @@ export const AIRecommendationsView: React.FC<AIRecommendationsViewProps> = ({ on
                     >
                       {/* Rank Indicator */}
                       <span className="absolute top-5 right-5 text-[9px] font-bold px-2 py-0.5 bg-gradient-to-r from-emerald-500 to-teal-500 text-white rounded-full">
-                        Score Match: {85 + Math.floor(Math.random() * 14)}%
+                        Rank Score: {post.smartScore ?? 0}
                       </span>
 
                       <div className="flex items-center gap-3">
@@ -246,14 +240,14 @@ export const AIRecommendationsView: React.FC<AIRecommendationsViewProps> = ({ on
                 {data.trendingTopics.map((topic) => (
                   <div
                     key={topic.id}
-                    onClick={() => onNavigateToView('search')}
+                    onClick={() => onNavigateToView('search', topic.query || topic.topic)}
                     className="p-3 bg-slate-50 rounded-xl hover:bg-emerald-50/10 hover:border-emerald-500/20 border border-transparent transition cursor-pointer flex justify-between items-center group"
                   >
                     <div className="flex flex-col min-w-0">
                       <span className="text-xs font-bold text-slate-800 group-hover:text-emerald-600 transition truncate">
                         {topic.topic}
                       </span>
-                      <span className="text-[9px] text-slate-400 font-semibold">{topic.postsCount} posts in Circle</span>
+                      <span className="text-[9px] text-slate-400 font-semibold">{topic.postsCount} {topic.postsCount === 1 ? 'post' : 'posts'} in Circle</span>
                     </div>
                     <ArrowUpRight className="h-4 w-4 text-slate-400 group-hover:text-emerald-500 shrink-0" />
                   </div>
@@ -267,7 +261,7 @@ export const AIRecommendationsView: React.FC<AIRecommendationsViewProps> = ({ on
                     {data.trendingHashtags.map((tag) => (
                       <span
                         key={tag.id}
-                        onClick={() => onNavigateToView('search')}
+                        onClick={() => onNavigateToView('search', `#${tag.name}`)}
                         className="px-2.5 py-1 bg-slate-50 text-slate-600 hover:text-emerald-600 text-[10px] font-bold rounded-lg border border-slate-100 hover:border-emerald-500/10 cursor-pointer transition flex items-center gap-1"
                       >
                         <Hash className="h-3 w-3 text-slate-400" />
@@ -303,7 +297,7 @@ export const AIRecommendationsView: React.FC<AIRecommendationsViewProps> = ({ on
                             {group.name}
                           </span>
                           <span className="text-[9px] text-slate-400 font-medium">
-                            {group.membersCount || 1} members • {group.privacy || 'Public'}
+                            {group.members?.length ?? group.membersCount ?? 0} {(group.members?.length ?? group.membersCount ?? 0) === 1 ? 'member' : 'members'} • {group.privacy || 'Public'}
                           </span>
                         </div>
                       </div>

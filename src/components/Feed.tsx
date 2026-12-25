@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useRef } from 'react';
 import axios from 'axios';
 import { useAuth } from '../context/AuthContext';
+import { useSocket } from '../context/SocketContext';
 import { Post } from '../types';
 import { PostCard } from './PostCard';
 import { StoryList } from './StoryList';
@@ -14,6 +15,7 @@ interface FeedProps {
 
 export const Feed: React.FC<FeedProps> = ({ onNavigateToProfile, mode = 'feed' }) => {
   const { user } = useAuth();
+  const { registerActivityListener } = useSocket();
   
   // Post Creator State
   const [content, setContent] = useState('');
@@ -23,6 +25,7 @@ export const Feed: React.FC<FeedProps> = ({ onNavigateToProfile, mode = 'feed' }
 
   // Timeline State
   const [posts, setPosts] = useState<Post[]>([]);
+  const [savedPostIds, setSavedPostIds] = useState<Set<string>>(new Set());
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [page, setPage] = useState(1);
@@ -50,21 +53,31 @@ export const Feed: React.FC<FeedProps> = ({ onNavigateToProfile, mode = 'feed' }
       
       const res = await axios.get(url);
       let fetchedPosts = res.data.posts || [];
+
+      if (mode === 'saved') {
+        setSavedPostIds(new Set(fetchedPosts.map((p: Post) => p.id)));
+      } else {
+        axios.get('/api/posts/saved')
+          .then((savedRes) => {
+            const list = savedRes.data.posts || [];
+            setSavedPostIds(new Set(list.map((p: Post) => p.id)));
+          })
+          .catch(() => {});
+      }
       
       if (mode === 'feed') {
         try {
           const adsRes = await axios.get('/api/ads/sponsored');
-          const ads = adsRes.data.ads || [];
+          const ads = adsRes.data.sponsored || [];
           if (ads.length > 0) {
             const adPosts = ads.map((ad: any) => ({
               id: `ad-${ad.id}`,
-              userId: ad.creatorId,
-              username: ad.businessName,
-              userAvatar: ad.avatarUrl || 'https://images.unsplash.com/photo-1546519638-68e109498ffc?w=100&auto=format&fit=crop&q=80',
-              content: `📢 [Sponsored Ad] ${ad.title}\n${ad.description}\n\n🔗 Website: ${ad.url}`,
-              images: ad.imageUrl ? [ad.imageUrl] : [],
+              userId: ad.userId,
+              username: ad.username || 'sponsored',
+              userAvatar: ad.userAvatar || 'https://images.unsplash.com/photo-1546519638-68e109498ffc?w=100&auto=format&fit=crop&q=80',
+              content: `📢 [Sponsored] ${ad.title}\n${ad.content}`,
+              images: Array.isArray(ad.images) ? ad.images : [],
               likes: [],
-              comments: [],
               createdAt: ad.createdAt || new Date().toISOString(),
               isAd: true,
               isVerified: true
@@ -119,6 +132,37 @@ export const Feed: React.FC<FeedProps> = ({ onNavigateToProfile, mode = 'feed' }
     fetchPosts(1, false);
   }, [mode]);
 
+  // Live sync posts, likes, comments, saves, and profile updates across tabs/users
+  useEffect(() => {
+    return registerActivityListener((evt) => {
+      if (evt.type === 'post_created' && evt.post) {
+        if (mode === 'explore' || (mode === 'feed' && user && (evt.post.userId === user.id || user.following?.includes(evt.post.userId)))) {
+          setPosts(prev => (prev.some(p => p.id === evt.post.id) ? prev : [evt.post, ...prev]));
+        }
+      } else if (evt.type === 'post_updated' && evt.post) {
+        setPosts(prev => prev.map(p => (p.id === evt.post.id ? { ...p, ...evt.post } : p)));
+      } else if (evt.type === 'post_deleted' && evt.postId) {
+        setPosts(prev => prev.filter(p => p.id !== evt.postId));
+      } else if (evt.type === 'post_liked' && evt.postId) {
+        setPosts(prev => prev.map(p => (p.id === evt.postId ? { ...p, likes: evt.likes } : p)));
+      } else if ((evt.type === 'comment_created' || evt.type === 'comment_deleted') && evt.postId) {
+        setPosts(prev => prev.map(p => (p.id === evt.postId ? { ...p, commentsCount: evt.commentsCount } : p)));
+      } else if (evt.type === 'post_saved' && evt.postId) {
+        setSavedPostIds(prev => {
+          const next = new Set(prev);
+          if (evt.isSaved) next.add(evt.postId);
+          else next.delete(evt.postId);
+          return next;
+        });
+        if (mode === 'saved' && !evt.isSaved) {
+          setPosts(prev => prev.filter(p => p.id !== evt.postId));
+        }
+      } else if (evt.type === 'profile_updated' && evt.user?.id) {
+        setPosts(prev => prev.map(p => (p.userId === evt.user.id ? { ...p, username: evt.user.username, userAvatar: evt.user.avatarUrl } : p)));
+      }
+    });
+  }, [mode, user?.id, user?.following]);
+
   const handleRefresh = () => {
     setRefreshing(true);
     setPage(1);
@@ -142,8 +186,8 @@ export const Feed: React.FC<FeedProps> = ({ onNavigateToProfile, mode = 'feed' }
         images
       });
 
-      // Prepend the new post directly in frontend list
-      setPosts(prev => [res.data.post, ...prev]);
+      // Prepend the new post directly in frontend list (dedupe against socket echo)
+      setPosts(prev => (prev.some(p => p.id === res.data.post.id) ? prev : [res.data.post, ...prev]));
       
       // Reset creator form
       setContent('');
@@ -225,24 +269,25 @@ export const Feed: React.FC<FeedProps> = ({ onNavigateToProfile, mode = 'feed' }
             )}
 
             {/* Creator Footer Actions */}
-            <div className="flex items-center justify-between border-t border-slate-50 pt-3.5">
-              <div className="flex gap-2">
+            <div className="flex flex-wrap items-center justify-between gap-2 border-t border-slate-50 pt-3.5">
+              <div className="flex items-center gap-2">
                 <button
                   type="button"
                   onClick={() => setShowPhotoChooser(!showPhotoChooser)}
-                  className="flex items-center gap-1.5 px-3.5 py-2 rounded-xl border border-slate-200 text-[11px] font-bold text-slate-600 hover:bg-slate-50 hover:text-slate-900 transition-colors cursor-pointer"
+                  className="flex items-center gap-1.5 px-3 sm:px-3.5 py-2.5 sm:py-2 rounded-xl border border-slate-200 text-[11px] font-bold text-slate-600 hover:bg-slate-50 hover:text-slate-900 transition-colors cursor-pointer whitespace-nowrap"
                 >
-                  <ImageIcon className="h-4 w-4 text-emerald-500" />
-                  <span>Photos / Images</span>
+                  <ImageIcon className="h-4 w-4 text-emerald-500 shrink-0" />
+                  <span className="sm:hidden">Photos</span>
+                  <span className="hidden sm:inline">Photos / Images</span>
                 </button>
 
                 <button
                   type="button"
                   onClick={() => fileInputRef.current?.click()}
-                  className="hidden sm:flex items-center gap-1.5 px-3.5 py-2 rounded-xl border border-slate-200 text-[11px] font-bold text-slate-600 hover:bg-slate-50 hover:text-slate-900 transition-colors cursor-pointer"
+                  className="flex items-center gap-1.5 px-3 py-2.5 sm:py-2 rounded-xl border border-slate-200 text-[11px] font-bold text-slate-600 hover:bg-slate-50 hover:text-slate-900 transition-colors cursor-pointer whitespace-nowrap"
                 >
-                  <Film className="h-4 w-4 text-emerald-500" />
-                  <span>Upload Media</span>
+                  <Film className="h-4 w-4 text-emerald-500 shrink-0" />
+                  <span>Upload</span>
                 </button>
                 <input
                   type="file"
@@ -257,7 +302,7 @@ export const Feed: React.FC<FeedProps> = ({ onNavigateToProfile, mode = 'feed' }
               <button
                 type="submit"
                 disabled={posting || (!content.trim() && images.length === 0)}
-                className="flex items-center gap-2 px-5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 active:scale-95 transition-all text-white font-semibold text-xs shadow-md shadow-emerald-600/15 disabled:opacity-45 cursor-pointer"
+                className="flex items-center gap-2 px-4 sm:px-5 py-2.5 sm:py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 active:scale-95 transition-all text-white font-semibold text-xs shadow-md shadow-emerald-600/15 disabled:opacity-45 cursor-pointer whitespace-nowrap ml-auto"
               >
                 {posting ? (
                   <div className="h-4 w-4 animate-spin rounded-full border-2 border-white border-t-transparent" />
@@ -378,6 +423,7 @@ export const Feed: React.FC<FeedProps> = ({ onNavigateToProfile, mode = 'feed' }
               <PostCard
                 key={post.id}
                 post={post}
+                initialIsSaved={savedPostIds.has(post.id)}
                 onPostDeleted={(deletedId) => setPosts(prev => prev.filter(p => p.id !== deletedId))}
                 onNavigateToProfile={onNavigateToProfile}
               />

@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useRef } from 'react';
 import axios from 'axios';
 import { useAuth } from '../context/AuthContext';
+import { useSocket } from '../context/SocketContext';
 import { 
   Heart, 
   MessageCircle, 
@@ -27,14 +28,15 @@ interface ReelCardProps {
   onDelete: (reelId: string) => void;
   onUpdate: (updatedReel: Reel) => void;
   isActive: boolean;
+  initialIsSaved?: boolean;
 }
 
-const ReelCard: React.FC<ReelCardProps> = ({ reel, onDelete, onUpdate, isActive }) => {
-  const { user } = useAuth();
+const ReelCard: React.FC<ReelCardProps> = ({ reel, onDelete, onUpdate, isActive, initialIsSaved }) => {
+  const { user, refreshUser } = useAuth();
   const videoRef = useRef<HTMLVideoElement>(null);
   const [isPlaying, setIsPlaying] = useState(false);
   const [isLiked, setIsLiked] = useState(reel.likes.includes(user?.id || ''));
-  const [isSaved, setIsSaved] = useState(false);
+  const [isSaved, setIsSaved] = useState(Boolean(initialIsSaved));
   const [isFollowing, setIsFollowing] = useState(false);
   const [showComments, setShowComments] = useState(false);
   const [newCommentText, setNewCommentText] = useState('');
@@ -43,19 +45,17 @@ const ReelCard: React.FC<ReelCardProps> = ({ reel, onDelete, onUpdate, isActive 
   const [viewsCount, setViewsCount] = useState(reel.views?.length || 0);
   const [copied, setCopied] = useState(false);
 
-  // Check saved and follow status
+  // Sync saved, follow, and views status without N+1 fetches
   useEffect(() => {
+    setViewsCount(reel.views?.length || 0);
     if (user) {
       setIsLiked(reel.likes.includes(user.id));
       setIsFollowing(user.following?.includes(reel.userId) || false);
-      
-      // Fetch user profile or check saved reels list to set isSaved
-      axios.get(`/api/reels?saved=true`).then((res) => {
-        const savedIds = res.data.reels.map((r: Reel) => r.id);
-        setIsSaved(savedIds.includes(reel.id));
-      }).catch(err => console.error(err));
+      if (initialIsSaved !== undefined) {
+        setIsSaved(initialIsSaved);
+      }
     }
-  }, [reel, user]);
+  }, [reel.likes, reel.views?.length, reel.userId, user, initialIsSaved]);
 
   // Handle Video Playback when element is Active Viewport Card
   useEffect(() => {
@@ -117,6 +117,7 @@ const ReelCard: React.FC<ReelCardProps> = ({ reel, onDelete, onUpdate, isActive 
     try {
       const res = await axios.post(`/api/users/follow/${reel.userId}`);
       setIsFollowing(res.data.isFollowing);
+      refreshUser();
     } catch (err) {
       console.error(err);
     }
@@ -165,7 +166,7 @@ const ReelCard: React.FC<ReelCardProps> = ({ reel, onDelete, onUpdate, isActive 
         poster={reel.thumbnailUrl}
         loop
         playsInline
-        muted={false}
+        muted
         onClick={togglePlay}
         className="w-full h-full object-cover cursor-pointer"
       />
@@ -214,7 +215,7 @@ const ReelCard: React.FC<ReelCardProps> = ({ reel, onDelete, onUpdate, isActive 
         {/* View count indicator */}
         <div className="flex items-center gap-1.5 text-[10px] text-white/70">
           <Eye className="h-3.5 w-3.5" />
-          <span>{viewsCount} views</span>
+          <span>{viewsCount} {viewsCount === 1 ? 'view' : 'views'}</span>
         </div>
 
         {/* Caption and hashtags */}
@@ -340,6 +341,7 @@ const ReelCard: React.FC<ReelCardProps> = ({ reel, onDelete, onUpdate, isActive 
                 <span>Comments ({reel.comments.length})</span>
               </span>
               <button 
+                aria-label="Close comments"
                 onClick={() => setShowComments(false)}
                 className="p-1 text-slate-400 hover:text-slate-600 rounded-full hover:bg-slate-50 cursor-pointer"
               >
@@ -388,13 +390,14 @@ const ReelCard: React.FC<ReelCardProps> = ({ reel, onDelete, onUpdate, isActive 
             >
               <input
                 type="text"
-                placeholder="Write an public comment..."
+                placeholder="Write a public comment..."
                 value={newCommentText}
                 onChange={(e) => setNewCommentText(e.target.value)}
                 className="flex-1 bg-white rounded-xl px-3.5 py-2 text-xs text-slate-800 placeholder:text-slate-400 focus:outline-none border border-slate-200"
               />
               <button
                 type="submit"
+                aria-label="Submit comment"
                 className="p-2 bg-emerald-600 rounded-xl text-white hover:bg-emerald-700 cursor-pointer flex items-center justify-center transition shrink-0"
               >
                 <Send className="h-4 w-4" />
@@ -409,7 +412,10 @@ const ReelCard: React.FC<ReelCardProps> = ({ reel, onDelete, onUpdate, isActive 
 };
 
 export const ReelsView: React.FC = () => {
+  const { refreshUser } = useAuth();
+  const { registerActivityListener } = useSocket();
   const [reels, setReels] = useState<Reel[]>([]);
+  const [savedReelIds, setSavedReelIds] = useState<Set<string>>(new Set());
   const [loading, setLoading] = useState(true);
   const [activeReelIndex, setActiveReelIndex] = useState(0);
   const [showUploadModal, setShowUploadModal] = useState(false);
@@ -425,8 +431,12 @@ export const ReelsView: React.FC = () => {
 
   const fetchReels = async () => {
     try {
-      const res = await axios.get('/api/reels');
+      const [res, savedRes] = await Promise.all([
+        axios.get('/api/reels'),
+        axios.get('/api/reels?saved=true').catch(() => ({ data: { reels: [] } }))
+      ]);
       setReels(res.data.reels);
+      setSavedReelIds(new Set((savedRes.data.reels || []).map((r: Reel) => r.id)));
     } catch (err) {
       console.error(err);
     } finally {
@@ -436,6 +446,27 @@ export const ReelsView: React.FC = () => {
 
   useEffect(() => {
     fetchReels();
+    return registerActivityListener((evt) => {
+      if (evt.type === 'reel_created' && evt.reel) {
+        setReels(prev => (prev.some(r => r.id === evt.reel.id) ? prev : [evt.reel, ...prev]));
+      } else if (evt.type === 'reel_updated' && evt.reel) {
+        setReels(prev => prev.map(r => (r.id === evt.reel.id ? { ...r, ...evt.reel } : r)));
+      } else if (evt.type === 'reel_deleted' && evt.reelId) {
+        setReels(prev => prev.filter(r => r.id !== evt.reelId));
+      } else if (evt.type === 'reel_liked' && evt.reelId) {
+        setReels(prev => prev.map(r => (r.id === evt.reelId ? { ...r, likes: evt.likes } : r)));
+      } else if (evt.type === 'reel_commented' && evt.reelId && Array.isArray(evt.comments)) {
+        setReels(prev => prev.map(r => (r.id === evt.reelId ? { ...r, comments: evt.comments } : r)));
+      } else if (evt.type === 'reel_viewed' && evt.reelId && typeof evt.viewsCount === 'number') {
+        setReels(prev => prev.map(r => {
+          if (r.id !== evt.reelId) return r;
+          const currentViews = r.views || [];
+          return currentViews.length >= evt.viewsCount ? r : { ...r, views: [...currentViews, ...Array(evt.viewsCount - currentViews.length).fill('viewer')] };
+        }));
+      } else if (evt.type === 'follow_toggled') {
+        refreshUser();
+      }
+    });
   }, []);
 
   // Handle Scroll Snap Intersection to trigger Autoplay
@@ -563,6 +594,7 @@ export const ReelsView: React.FC = () => {
             <ReelCard
               key={reel.id}
               reel={reel}
+              initialIsSaved={savedReelIds.has(reel.id)}
               onDelete={handleDeleteReel}
               onUpdate={handleUpdateReel}
               isActive={index === activeReelIndex}
@@ -588,6 +620,7 @@ export const ReelsView: React.FC = () => {
                   <span>Publish Short Video Reel</span>
                 </span>
                 <button 
+                  aria-label="Close upload modal"
                   onClick={() => setShowUploadModal(false)}
                   className="p-1 text-slate-400 hover:text-slate-600 rounded-full hover:bg-slate-50 cursor-pointer"
                 >

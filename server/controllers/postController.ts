@@ -2,6 +2,13 @@ import { Response } from 'express';
 import { localDb, PostDoc, NotificationDoc, isConnectedToMongo } from '../db.js';
 import { AuthenticatedRequest } from '../middleware/authMiddleware.js';
 import Hashtag from '../models/Hashtag.js';
+import { emitActivity } from '../socket.js';
+
+const withCommentsCount = (posts: PostDoc[]) =>
+  posts.map(p => ({
+    ...p,
+    commentsCount: localDb.comments.filter(c => c.postId === p.id).length
+  }));
 
 export const createPost = async (req: AuthenticatedRequest, res: Response) => {
   try {
@@ -54,6 +61,7 @@ export const createPost = async (req: AuthenticatedRequest, res: Response) => {
             createdAt: new Date().toISOString()
           };
           localDb.notifications.unshift(notification);
+          emitActivity('notification_new', notification, targetUser.id);
         }
       }
       localDb.save();
@@ -106,9 +114,12 @@ export const createPost = async (req: AuthenticatedRequest, res: Response) => {
       localDb.save();
     }
 
+    const enrichedPost = { ...newPost, commentsCount: 0 };
+    emitActivity('activity_update', { type: 'post_created', post: enrichedPost });
+
     return res.status(201).json({
       message: 'Post created successfully!',
-      post: newPost
+      post: enrichedPost
     });
   } catch (err) {
     console.error('Create post error:', err);
@@ -136,9 +147,12 @@ export const editPost = async (req: AuthenticatedRequest, res: Response) => {
 
     localDb.save();
 
+    const enrichedPost = { ...post, commentsCount: localDb.comments.filter(c => c.postId === post.id).length };
+    emitActivity('activity_update', { type: 'post_updated', post: enrichedPost });
+
     return res.status(200).json({
       message: 'Post updated successfully!',
-      post
+      post: enrichedPost
     });
   } catch (err) {
     console.error('Edit post error:', err);
@@ -160,12 +174,15 @@ export const deletePost = async (req: AuthenticatedRequest, res: Response) => {
       return res.status(403).json({ error: 'You are not authorized to delete this post.' });
     }
 
-    // Delete post comments as well
+    // Delete post comments and saved references as well
     localDb.comments = localDb.comments.filter(c => c.postId !== postId);
+    localDb.savedPosts = localDb.savedPosts.filter(s => s.postId !== postId);
 
     // Remove the post
     localDb.posts.splice(index, 1);
     localDb.save();
+
+    emitActivity('activity_update', { type: 'post_deleted', postId });
 
     return res.status(200).json({ message: 'Post and its associated comments deleted successfully.' });
   } catch (err) {
@@ -200,7 +217,7 @@ export const getFeed = async (req: AuthenticatedRequest, res: Response) => {
     const paginated = feedPosts.slice(startIndex, startIndex + limit);
 
     return res.status(200).json({
-      posts: paginated,
+      posts: withCommentsCount(paginated),
       hasMore: startIndex + limit < feedPosts.length,
       total: feedPosts.length
     });
@@ -215,7 +232,7 @@ export const getUserPosts = async (req: AuthenticatedRequest, res: Response) => 
     const { userId } = req.params;
     const posts = localDb.posts.filter(p => p.userId === userId);
     posts.sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
-    return res.status(200).json({ posts });
+    return res.status(200).json({ posts: withCommentsCount(posts) });
   } catch (err) {
     console.error('Get user posts error:', err);
     return res.status(500).json({ error: 'Internal server error fetching user posts.' });
@@ -255,10 +272,20 @@ export const toggleLike = async (req: AuthenticatedRequest, res: Response) => {
           createdAt: new Date().toISOString()
         };
         localDb.notifications.push(notification);
+        emitActivity('notification_new', notification, post.userId);
       }
     }
 
     localDb.save();
+
+    emitActivity('activity_update', {
+      type: 'post_liked',
+      postId: post.id,
+      likes: post.likes,
+      likesCount: post.likes.length,
+      actorId: user.id,
+      isLiked: !isLiked
+    });
 
     return res.status(200).json({
       message: isLiked ? 'Post unliked.' : 'Post liked.',
@@ -294,7 +321,7 @@ export const getPosts = async (req: AuthenticatedRequest, res: Response) => {
   try {
     const allPosts = [...localDb.posts];
     allPosts.sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
-    return res.status(200).json({ posts: allPosts });
+    return res.status(200).json({ posts: withCommentsCount(allPosts) });
   } catch (err) {
     console.error('Get posts error:', err);
     return res.status(500).json({ error: 'Internal server error fetching posts.' });
@@ -308,7 +335,7 @@ export const getPostById = async (req: AuthenticatedRequest, res: Response) => {
     if (!post) {
       return res.status(404).json({ error: 'Post not found.' });
     }
-    return res.status(200).json({ post });
+    return res.status(200).json({ post: withCommentsCount([post])[0] });
   } catch (err) {
     console.error('Get post by ID error:', err);
     return res.status(500).json({ error: 'Internal server error fetching post.' });
@@ -362,7 +389,7 @@ export const getSavedPosts = async (req: AuthenticatedRequest, res: Response) =>
     const savedPosts = localDb.posts.filter(p => userSavedIds.includes(p.id));
     savedPosts.sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
 
-    return res.status(200).json({ posts: savedPosts });
+    return res.status(200).json({ posts: withCommentsCount(savedPosts) });
   } catch (err) {
     console.error('Get saved posts error:', err);
     return res.status(500).json({ error: 'Internal server error fetching saved posts.' });

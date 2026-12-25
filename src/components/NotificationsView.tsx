@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import axios from 'axios';
 import { useAuth } from '../context/AuthContext';
+import { useSocket, emitLocalActivity } from '../context/SocketContext';
 import { Bell, Check, Sparkles, AlertCircle, Heart, MessageSquare, UserPlus } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
 
@@ -10,6 +11,7 @@ interface NotificationsViewProps {
 
 export const NotificationsView: React.FC<NotificationsViewProps> = ({ onNavigateToProfile }) => {
   const { user } = useAuth();
+  const { registerNotificationListener, registerNotificationsReadListener } = useSocket();
   const [notifications, setNotifications] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
   const [markingAll, setMarkingAll] = useState(false);
@@ -28,6 +30,20 @@ export const NotificationsView: React.FC<NotificationsViewProps> = ({ onNavigate
   useEffect(() => {
     if (user) {
       fetchNotifications();
+
+      const cleanupNew = registerNotificationListener((notif) => {
+        setNotifications(prev => (prev.some(n => n.id === notif.id) ? prev : [notif, ...prev]));
+      });
+      const cleanupRead = registerNotificationsReadListener((data) => {
+        setNotifications(prev =>
+          prev.map(n => (data.all || n.id === data.notificationId ? { ...n, isRead: true } : n))
+        );
+      });
+
+      return () => {
+        cleanupNew();
+        cleanupRead();
+      };
     }
   }, [user]);
 
@@ -37,6 +53,7 @@ export const NotificationsView: React.FC<NotificationsViewProps> = ({ onNavigate
     try {
       await axios.post('/api/notifications/read-all');
       setNotifications(prev => prev.map(n => ({ ...n, isRead: true })));
+      emitLocalActivity('notifications_read', { all: true });
     } catch (err) {
       console.error('Failed to mark all as read:', err);
     } finally {
@@ -48,6 +65,7 @@ export const NotificationsView: React.FC<NotificationsViewProps> = ({ onNavigate
     try {
       await axios.post(`/api/notifications/${notificationId}/read`);
       setNotifications(prev => prev.map(n => n.id === notificationId ? { ...n, isRead: true } : n));
+      emitLocalActivity('notifications_read', { notificationId });
     } catch (err) {
       console.error('Failed to mark notification as read:', err);
     }
@@ -162,7 +180,8 @@ export const NotificationsView: React.FC<NotificationsViewProps> = ({ onNavigate
                         {noti.message || (
                           noti.type === 'like' ? 'liked your post.' :
                           noti.type === 'comment' ? 'commented on your post.' :
-                          noti.type === 'follow' ? 'started following you.' : 'sent an alert.'
+                          noti.type === 'follow' ? 'started following you.' :
+                          noti.type === 'mention' ? 'mentioned you.' : 'sent an alert.'
                         )}
                       </p>
                       <span className="text-[9px] text-slate-400 block mt-1">

@@ -1,6 +1,7 @@
 import { Response } from 'express';
 import { localDb, CommentDoc, NotificationDoc } from '../db.js';
 import { AuthenticatedRequest } from '../middleware/authMiddleware.js';
+import { emitActivity } from '../socket.js';
 
 export const addComment = async (req: AuthenticatedRequest, res: Response) => {
   try {
@@ -47,6 +48,7 @@ export const addComment = async (req: AuthenticatedRequest, res: Response) => {
         createdAt: new Date().toISOString()
       };
       localDb.notifications.push(notification);
+      emitActivity('notification_new', notification, post.userId);
     }
 
     // Scan for mentions in comment content
@@ -75,15 +77,25 @@ export const addComment = async (req: AuthenticatedRequest, res: Response) => {
             createdAt: new Date().toISOString()
           };
           localDb.notifications.unshift(notification);
+          emitActivity('notification_new', notification, targetUser.id);
         }
       }
     }
 
     localDb.save();
 
+    const commentsCount = localDb.comments.filter(c => c.postId === postId).length;
+    emitActivity('activity_update', {
+      type: 'comment_created',
+      postId,
+      comment: newComment,
+      commentsCount
+    });
+
     return res.status(201).json({
       message: 'Comment added successfully!',
-      comment: newComment
+      comment: newComment,
+      commentsCount
     });
   } catch (err) {
     console.error('Add comment error:', err);
@@ -115,7 +127,15 @@ export const deleteComment = async (req: AuthenticatedRequest, res: Response) =>
     localDb.comments.splice(commentIndex, 1);
     localDb.save();
 
-    return res.status(200).json({ message: 'Comment deleted successfully.' });
+    const commentsCount = localDb.comments.filter(c => c.postId === comment.postId).length;
+    emitActivity('activity_update', {
+      type: 'comment_deleted',
+      postId: comment.postId,
+      commentId,
+      commentsCount
+    });
+
+    return res.status(200).json({ message: 'Comment deleted successfully.', commentsCount });
   } catch (err) {
     console.error('Delete comment error:', err);
     return res.status(500).json({ error: 'Internal server error deleting comment.' });

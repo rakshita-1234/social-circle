@@ -127,7 +127,7 @@ export const editProfile = async (req: AuthenticatedRequest, res: Response) => {
     const currentUser = req.user;
     if (!currentUser) return res.status(401).json({ error: 'Unauthorized' });
 
-    const { name, bio, avatarUrl, coverUrl, username } = req.body;
+    const { name, bio, avatarUrl, coverUrl, username, website, location } = req.body;
 
     // Find our database entry
     const user = localDb.users.find(u => u.id === currentUser.id);
@@ -137,6 +137,8 @@ export const editProfile = async (req: AuthenticatedRequest, res: Response) => {
     if (bio !== undefined) user.bio = bio.trim();
     if (avatarUrl !== undefined) user.avatarUrl = avatarUrl;
     if (coverUrl !== undefined) user.coverUrl = coverUrl;
+    if (website !== undefined) user.website = website.trim();
+    if (location !== undefined) user.location = location.trim();
 
     if (username !== undefined) {
       const targetUsername = username.trim().toLowerCase();
@@ -189,7 +191,10 @@ export const forgotPassword = async (req: AuthenticatedRequest, res: Response) =
     const user = localDb.users.find(u => u.email.toLowerCase() === normalizedEmail);
 
     if (!user) {
-      return res.status(404).json({ error: 'No account registered with this email address.' });
+      // Return generic success to prevent account enumeration
+      return res.status(200).json({
+        message: 'If an account is registered with that email address, a password reset link has been sent.'
+      });
     }
 
     // Generate JWT reset token
@@ -212,15 +217,15 @@ export const forgotPassword = async (req: AuthenticatedRequest, res: Response) =
     const resetLink = `${origin}/reset-password/${resetToken}`;
 
     // Send reset email via custom email service
-    const emailResult = await sendResetPasswordEmail({
+    await sendResetPasswordEmail({
       email: user.email,
       name: user.name,
       resetLink
     });
 
+    // Never expose live password reset tokens in API responses (links are sent via SMTP or logged server-side in dev)
     return res.status(200).json({
-      message: 'A secure password reset link has been sent to your email.',
-      debugLink: emailResult.debugLink // Handy for testing in frame/headless context
+      message: 'If an account is registered with that email address, a password reset link has been sent.'
     });
   } catch (err) {
     console.error('Forgot password error:', err);

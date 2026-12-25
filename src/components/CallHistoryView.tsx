@@ -397,7 +397,7 @@ export const CallHistoryView: React.FC<CallHistoryViewProps> = ({ onNavigateToPr
             {/* Selected Call Details Card Panel */}
             <div className="lg:col-span-1">
               {selectedCall ? (
-                <div className="rounded-2xl border border-slate-100 bg-slate-50/50 p-5 sticky top-6">
+                <div className="rounded-2xl border border-slate-100 bg-slate-50/50 p-5 sticky top-20">
                   <h4 className="text-xs font-bold uppercase tracking-wider text-slate-400 mb-4">Detailed Call Report</h4>
                   
                   <div className="flex flex-col items-center text-center pb-4 border-b border-slate-200/50">

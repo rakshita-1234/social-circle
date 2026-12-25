@@ -21,8 +21,12 @@ interface SearchHashtag {
 }
 
 export const SearchView: React.FC<SearchViewProps> = ({ onNavigateToProfile, initialQuery = '' }) => {
-  const { user, fetchCurrentUser } = useAuth();
+  const { user, refreshUser } = useAuth();
   const [query, setQuery] = useState(initialQuery);
+
+  useEffect(() => {
+    setQuery(initialQuery);
+  }, [initialQuery]);
   const [loading, setLoading] = useState(false);
   const [activeTab, setActiveTab] = useState<
     'all' | 'users' | 'posts' | 'hashtags' | 'stories' | 'reels' | 'groups' | 'events' | 'marketplace' | 'creators'
@@ -108,15 +112,9 @@ export const SearchView: React.FC<SearchViewProps> = ({ onNavigateToProfile, ini
 
   const handleFollowToggle = async (targetUserId: string) => {
     try {
-      const isFollowing = followingMap[targetUserId];
-      if (isFollowing) {
-        await axios.post(`/api/users/${targetUserId}/unfollow`);
-        setFollowingMap(prev => ({ ...prev, [targetUserId]: false }));
-      } else {
-        await axios.post(`/api/users/${targetUserId}/follow`);
-        setFollowingMap(prev => ({ ...prev, [targetUserId]: true }));
-      }
-      fetchCurrentUser(); // update user stats in context
+      const res = await axios.post(`/api/users/follow/${targetUserId}`);
+      setFollowingMap(prev => ({ ...prev, [targetUserId]: res.data.isFollowing }));
+      refreshUser(); // update user stats in context
     } catch (err) {
       console.error('Failed to toggle follow:', err);
     }
@@ -169,7 +167,7 @@ export const SearchView: React.FC<SearchViewProps> = ({ onNavigateToProfile, ini
 
       {/* Tabs Navigation */}
       {query.trim().length > 0 && (
-        <div id="search-tabs" className="flex items-center gap-1.5 overflow-x-auto pb-2 no-scrollbar">
+        <div id="search-tabs" className="flex flex-wrap items-center gap-1.5 pb-1">
           {(
             [
               { id: 'all', label: `All (${totalCount})` },
@@ -508,7 +506,7 @@ export const SearchView: React.FC<SearchViewProps> = ({ onNavigateToProfile, ini
                         </p>
                         <div className="flex items-center justify-between text-[10px] text-slate-400 mt-2 border-t border-slate-50 pt-2.5">
                           <span>By @{reel.username || 'user'}</span>
-                          <span>{reel.likesCount || 0} likes</span>
+                          <span>{reel.likes?.length ?? reel.likesCount ?? 0} {(reel.likes?.length ?? reel.likesCount ?? 0) === 1 ? 'like' : 'likes'}</span>
                         </div>
                       </div>
                     </div>
@@ -536,7 +534,7 @@ export const SearchView: React.FC<SearchViewProps> = ({ onNavigateToProfile, ini
                         <div className="flex flex-col">
                           <span className="text-xs font-bold text-slate-800">{group.name}</span>
                           <span className="text-[9px] text-slate-400 font-medium">
-                            {group.privacy || 'Public'} Group • {group.membersCount || 1} members
+                            {group.privacy || 'Public'} Group • {group.members?.length ?? group.membersCount ?? 0} {(group.members?.length ?? group.membersCount ?? 0) === 1 ? 'member' : 'members'}
                           </span>
                         </div>
                       </div>
@@ -590,8 +588,9 @@ export const SearchView: React.FC<SearchViewProps> = ({ onNavigateToProfile, ini
                     >
                       <div className="h-36 bg-slate-100 relative">
                         <img
-                          src={product.imageUrl || 'https://images.unsplash.com/photo-1505740420928-5e560c06d30e?w=300&auto=format&fit=crop&q=80'}
+                          src={product.images?.[0] || product.imageUrl || 'https://images.unsplash.com/photo-1505740420928-5e560c06d30e?w=300&auto=format&fit=crop&q=80'}
                           alt={product.title}
+                          referrerPolicy="no-referrer"
                           className="w-full h-full object-cover"
                         />
                         <div className="absolute bottom-2 left-2 bg-slate-900/80 text-white font-bold text-xs px-2 py-0.5 rounded-md">

@@ -2,6 +2,7 @@ import { Response } from 'express';
 import bcrypt from 'bcryptjs';
 import { localDb, UserDoc, NotificationDoc } from '../db.js';
 import { AuthenticatedRequest } from '../middleware/authMiddleware.js';
+import { emitActivity } from '../socket.js';
 
 export const getUserProfile = async (req: AuthenticatedRequest, res: Response) => {
   try {
@@ -96,9 +97,19 @@ export const toggleFollow = async (req: AuthenticatedRequest, res: Response) => 
       };
       
       localDb.notifications.push(notification);
+      emitActivity('notification_new', notification, targetUserId);
     }
 
     localDb.save();
+
+    emitActivity('activity_update', {
+      type: 'follow_toggled',
+      actorId: selfUser.id,
+      targetUserId,
+      isFollowing: !isFollowing,
+      followersCount: targetUser.followers.length,
+      followingCount: selfUser.following.length
+    });
 
     return res.status(200).json({
       message: isFollowing ? 'Successfully unfollowed user.' : 'Successfully followed user.',
@@ -166,6 +177,8 @@ export const updateProfile = async (req: AuthenticatedRequest, res: Response) =>
     localDb.save();
 
     const { passwordHash: _, ...userSafe } = dbUser;
+    emitActivity('activity_update', { type: 'profile_updated', user: userSafe });
+
     return res.status(200).json({ 
       message: 'Profile updated successfully!', 
       user: userSafe 

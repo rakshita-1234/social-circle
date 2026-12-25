@@ -20,7 +20,7 @@ export const getOrCreateProfile = async (userId: string, username: string): Prom
       id: userId,
       userId: userId,
       isVerified: false,
-      bio: 'Professional Digital Creator',
+      bio: 'Digital Creator',
       subscriptionPlans: [
         { id: 'bronze_' + userId, name: 'Bronze Supporter', price: 4.99, description: 'Exclusive behind-the-scenes content & posts', interval: 'month' },
         { id: 'gold_' + userId, name: 'Gold VIP Pass', price: 9.99, description: 'All perks + priority replies & exclusive lives', interval: 'month' }
@@ -30,37 +30,22 @@ export const getOrCreateProfile = async (userId: string, username: string): Prom
       earnings: 0,
       subscribers: [],
       followersGrowth: [
-        { date: 'Mon', count: 120 },
-        { date: 'Tue', count: 145 },
-        { date: 'Wed', count: 190 },
-        { date: 'Thu', count: 210 },
-        { date: 'Fri', count: 280 },
-        { date: 'Sat', count: 350 },
-        { date: 'Sun', count: 420 }
+        { date: 'Mon', count: 0 },
+        { date: 'Tue', count: 0 },
+        { date: 'Wed', count: 0 },
+        { date: 'Thu', count: 0 },
+        { date: 'Fri', count: 0 },
+        { date: 'Sat', count: 0 },
+        { date: 'Sun', count: 0 }
       ],
-      views: 18400,
-      watchTime: 12450, // minutes
-      engagement: 8.7, // percentage
-      storyAnalytics: [
-        { storyId: 'story_1', title: 'Morning Coffee Vibe', views: 320, engagement: 12 },
-        { storyId: 'story_2', title: 'Upcoming Project Teaser', views: 480, engagement: 21 },
-        { storyId: 'story_3', title: 'Late Night Coding', views: 250, engagement: 8 }
-      ],
-      reelAnalytics: [
-        { reelId: 'reel_1', title: 'How to code in 2026', views: 2400, likes: 420, comments: 45 },
-        { reelId: 'reel_2', title: 'Desk setup transformation', views: 5200, likes: 890, comments: 112 },
-        { reelId: 'reel_3', title: 'Why remote work wins', views: 1800, likes: 310, comments: 19 }
-      ],
-      liveAnalytics: [
-        { streamId: 'live_1', title: 'Creator Q&A Session', peakViewers: 85, duration: 45, earnings: 45.00 },
-        { streamId: 'live_2', title: 'Build a Creator Platform', peakViewers: 142, duration: 120, earnings: 180.00 }
-      ],
+      views: 0,
+      watchTime: 0, // minutes
+      engagement: 0, // percentage
+      storyAnalytics: [],
+      reelAnalytics: [],
+      liveAnalytics: [],
       audienceDemographics: [
-        { country: 'United States', percentage: 40 },
-        { country: 'India', percentage: 25 },
-        { country: 'United Kingdom', percentage: 15 },
-        { country: 'Germany', percentage: 10 },
-        { country: 'Others', percentage: 10 }
+        { country: 'No Data Yet', percentage: 100 }
       ],
       bestPostingTime: '7:00 PM',
       createdAt: new Date()
@@ -176,7 +161,7 @@ export const endLiveStream = async (req: AuthenticatedRequest, res: Response): P
     }
 
     stream.status = 'ended';
-    stream.savedReplayUrl = 'https://assets.mixkit.co/videos/preview/mixkit-stars-in-space-background-1611-large.mp4'; // mock replay
+    stream.savedReplayUrl = 'https://interactive-examples.mdn.mozilla.net/media/cc0-videos/flower.mp4'; // demo replay
 
     if (isConnectedToMongo) {
       await LiveStream.updateOne({ id }, { $set: { status: 'ended', savedReplayUrl: stream.savedReplayUrl } });
@@ -436,7 +421,7 @@ export const endAudioRoom = async (req: AuthenticatedRequest, res: Response): Pr
     }
 
     room.status = 'ended';
-    room.recordingUrl = 'https://assets.mixkit.co/music/preview/mixkit-tech-house-vibes-130.mp3'; // mock recording
+    room.recordingUrl = ''; // no external recording storage configured
 
     if (isConnectedToMongo) {
       await AudioRoom.updateOne({ id }, { $set: { status: 'ended', recordingUrl: room.recordingUrl } });
@@ -1065,7 +1050,7 @@ export const getMediaLibrary = async (req: AuthenticatedRequest, res: Response):
         {
           id: 'mock_media_2',
           type: 'video',
-          url: 'https://assets.mixkit.co/videos/preview/mixkit-stars-in-space-background-1611-large.mp4',
+          url: 'https://interactive-examples.mdn.mozilla.net/media/cc0-videos/flower.mp4',
           context: 'Intro Video Clip',
           createdAt: new Date(Date.now() - 86400000).toISOString(),
           size: '3.4 MB',

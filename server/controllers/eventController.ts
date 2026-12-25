@@ -39,7 +39,6 @@ export const createEvent = async (req: AuthenticatedRequest, res: Response): Pro
     if (isConnectedToMongo) {
       const dbEvent = new Event(newEventData);
       await dbEvent.save();
-      newEventData.id = dbEvent._id.toString();
     }
 
     localDb.events.push(newEventData);
